@@ -591,6 +591,21 @@
       "tier": "core"
     },
     {
+      "id": "seo-stack",
+      "patterns": [
+        "seo",
+        "keyword research",
+        "rank tracking",
+        "backlinks",
+        "google business profile",
+        "search console",
+        "local seo"
+      ],
+      "tool": "Skill seo-stack",
+      "why": "Adam's SEO tools (Keyword Planner, Trends, Detailed SEO, Pleper, LeadSnap, QGP, PR Underground, GSC, POP) and the order to use them",
+      "tier": "core"
+    },
+    {
       "id": "pack-seo",
       "patterns": [
         "seo",
@@ -771,6 +786,76 @@
       "tool": "playwright-cli skill",
       "why": "headless browser driving for front-end QA",
       "tier": "core"
+    },
+    {
+      "id": "prospect-pitch",
+      "patterns": [
+        "pitch dashboard",
+        "demo dashboard for",
+        "prospect pitch",
+        "partnership proposal",
+        "partnership pdf",
+        "build them a dashboard",
+        "like we did for roseline"
+      ],
+      "tool": "prospect-pitch skill",
+      "why": "research + scope + branded demo dashboard on fake data + share link + partnership PDF for a prospect Adam picked",
+      "tier": "marketing"
+    },
+    {
+      "id": "property-site",
+      "patterns": [
+        "like we did for the lair",
+        "property site",
+        "digital refresh",
+        "rebuild the delivery package",
+        "new site for a property"
+      ],
+      "tool": "property-site skill",
+      "why": "property website + owner marketing package via leasing-creative-engine PLAYBOOK.md and tools/site-kit/deliver.sh",
+      "tier": "marketing"
+    },
+    {
+      "id": "domain-lead-discovery",
+      "patterns": [
+        "more leads",
+        "out of leads",
+        "low on leads",
+        "find more leads",
+        "well researched leads",
+        "lead discovery",
+        "like we did for print shops"
+      ],
+      "tool": "domain-lead-discovery skill",
+      "why": "subagents harvest company domains from list pages -> GetLeads/Prospeo decision maker -> filter+sample -> import -> keep-fed into the live EmailBison campaign",
+      "tier": "marketing"
+    },
+    {
+      "id": "vendscout-feedback",
+      "patterns": [
+        "vendscout feedback",
+        "kristine",
+        "vendscout-direct-feedback",
+        "pull feedback",
+        "feedback channel"
+      ],
+      "tool": "/vendscout-feedback",
+      "why": "pull Slack #vendscout-direct-feedback, triage, draft answers, post as bot after approval",
+      "tier": "project"
+    },
+    {
+      "id": "vendhub-creatives",
+      "patterns": [
+        "vendhub creative",
+        "make a creative",
+        "social creative",
+        "ad creative",
+        "upload to studio",
+        "creatives into studio"
+      ],
+      "tool": "vendhub-creatives",
+      "why": "save VendHub creatives to ~/Creatives so they auto-sync into Studio for team review",
+      "tier": "project"
     }
   ]
 }
