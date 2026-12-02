@@ -592,9 +592,24 @@
         "hyperframes-registry",
         "hyperframes-studio",
         "media-use",
-        "product-launch-video"
+        "product-launch-video",
+        "cinetic",
+        "remotion-best-practices",
+        "remotion-captions",
+        "remotion-create",
+        "remotion-docs",
+        "remotion-elements",
+        "remotion-interactivity",
+        "remotion-license",
+        "remotion-maps",
+        "remotion-markup",
+        "remotion-multimedia",
+        "remotion-render",
+        "remotion-saas",
+        "remotion-studio",
+        "remotion-upgrade"
       ],
-      "why": "HyperFrames video / motion skills"
+      "why": "HyperFrames + Remotion/cinetic video and motion skills"
     },
     "marketing": {
       "skills": [

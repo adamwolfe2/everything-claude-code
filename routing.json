@@ -856,6 +856,76 @@
       "tool": "vendhub-creatives",
       "why": "save VendHub creatives to ~/Creatives so they auto-sync into Studio for team review",
       "tier": "project"
+    },
+    {
+      "id": "design-motion-stack",
+      "patterns": [
+        "design stack",
+        "motion stack",
+        "what tool for",
+        "which animation library",
+        "three.js",
+        "react three fiber",
+        "lottie",
+        "rough.js",
+        "hand-drawn",
+        "tldraw",
+        "blender",
+        "manim",
+        "motion canvas",
+        "whisperx",
+        "rembg",
+        "remove background",
+        "auto-editor",
+        "remove silence",
+        "losslesscut",
+        "vork",
+        "inspiration sites",
+        "godly",
+        "codrops"
+      ],
+      "tool": "design-motion-stack skill",
+      "why": "catalog of design/motion/3D/video tools: pick per job, install per project",
+      "tier": "core"
+    },
+    {
+      "id": "isometric-figure",
+      "patterns": [
+        "isometric",
+        "explainer figure",
+        "technical illustration",
+        "diagram for the docs",
+        "how it works figure",
+        "anatomy"
+      ],
+      "tool": "anatomy skill",
+      "why": "interactive isometric machine figures (SVG + WebGL)",
+      "tier": "core"
+    },
+    {
+      "id": "hallmark",
+      "patterns": [
+        "hallmark",
+        "second design opinion",
+        "alternative direction"
+      ],
+      "tool": "hallmark skill",
+      "why": "alt anti-AI-look design skill; taste stays default",
+      "tier": "core"
+    },
+    {
+      "id": "launch-film",
+      "patterns": [
+        "launch film",
+        "launch video",
+        "teaser video",
+        "logo sting",
+        "remotion",
+        "kinetic type"
+      ],
+      "tool": "cinetic skill (Remotion; remotion-best-practices for raw Remotion)",
+      "why": "directed launch films rendered from code",
+      "tier": "core"
     }
   ]
 }
