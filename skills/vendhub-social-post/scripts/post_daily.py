@@ -2,7 +2,7 @@
 """Post today's APPROVED VendHub Studio social posts through browser-harness.
 
 Studio (mkt_posts on the marketing DB) is the only source of truth:
-a row posts only if scheduled_for = today (America/Los_Angeles),
+a row posts only if scheduled_for = today (America/Los_Angeles; X: up to 7 days late, one per 2.5 hours),
 status = 'approved', posted_url is empty, and its channel is enabled
 in ~/.config/vendhub-social/config.json. Every platform checks the
 logged-in account before posting and aborts on a mismatch.
@@ -92,10 +92,28 @@ def rest(method, path, body=None):
         return json.load(r)
 
 
+ROW_COLS = "select=id,channel,title,hook,body,cta,hashtags,link_url,asset_urls,notes,sample_comments,scheduled_for"
+# Adam 12-08: X several times a day. Approved X posts missed while signed out (or the Mac was off) still go out,
+# oldest first, up to X_CATCHUP_DAYS late; X discounts posts close together, so one X post per X_GAP_HOURS.
+X_CATCHUP_DAYS, X_GAP_HOURS = 7, 2.5  # 9:30, 12:00, 14:30, 17:00
+
+
 def todays_rows(day):
-    chans = ",".join(SUPPORTED)
-    return rest("GET", f"mkt_posts?scheduled_for=eq.{day}&status=eq.approved&posted_url=is.null"
-                       f"&channel=in.({chans})&select=id,channel,title,hook,body,cta,hashtags,link_url,asset_urls,notes,sample_comments")
+    chans = ",".join(c for c in SUPPORTED if c != "x")
+    rows = rest("GET", f"mkt_posts?scheduled_for=eq.{day}&status=eq.approved&posted_url=is.null"
+                       f"&channel=in.({chans})&{ROW_COLS}")
+    since = (datetime.date.fromisoformat(day) - datetime.timedelta(days=X_CATCHUP_DAYS)).isoformat()
+    xs = rest("GET", f"mkt_posts?channel=eq.x&status=eq.approved&posted_url=is.null&scheduled_for=gte.{since}"
+                     f"&scheduled_for=lte.{day}&order=scheduled_for,created_at&{ROW_COLS}")
+    last = rest("GET", "mkt_posts?channel=eq.x&posted_at=not.is.null&order=posted_at.desc&limit=1&select=posted_at")
+    return rows + next_x(xs, last[0]["posted_at"] if last else None, datetime.datetime.now(datetime.timezone.utc))
+
+
+def next_x(xs, last_posted_at, now):
+    """At most one X row (the oldest due), and none until X_GAP_HOURS after the last X post."""
+    if last_posted_at and now - datetime.datetime.fromisoformat(last_posted_at) < datetime.timedelta(hours=X_GAP_HOURS):
+        return []
+    return xs[:1]
 
 
 def compose_text(row):
@@ -179,10 +197,24 @@ if P["image"]:
 click_el("document.querySelector('[data-testid=\"tweetTextarea_0\"]')"); time.sleep(0.5)
 type_lines(P["text"]); time.sleep(2)
 check_text("document.querySelector('[data-testid=\"tweetTextarea_0\"]')", "X")
-for _ in range(20):
+for _ in range(120):  # a video upload keeps Post disabled until X has processed it
     if js("(()=>{const b=document.querySelector('[data-testid=\"tweetButtonInline\"]');return b&&b.getAttribute('aria-disabled')!=='true'})()"): break
     time.sleep(1)
-arm(); click_el("document.querySelector('[data-testid=\"tweetButtonInline\"]')"); time.sleep(6)
+else:
+    raise SystemExit("X: Post stayed disabled for 2 minutes after adding the media; nothing was sent")
+# 12-05..12-08: a click while the tab was not in front left the post in the composer and nothing went out.
+# Bring the tab forward, click, and click again only while the text is still in the composer (never sent twice).
+SENT = "/your post was sent/i.test(document.body.innerText)||!(document.querySelector('[data-testid=\"tweetTextarea_0\"]')?.innerText||'').trim()"
+arm()
+for _ in range(3):
+    cdp("Page.bringToFront"); click_el("document.querySelector('[data-testid=\"tweetButtonInline\"]')")
+    for _ in range(10):
+        time.sleep(1)
+        if js(SENT): break
+    if js(SENT): break
+else:
+    raise SystemExit("X: clicked Post 3 times but the text is still in the composer; nothing was sent")
+time.sleep(4)
 '''
 
 X_FIND = r'''
@@ -752,6 +784,11 @@ def uninstall():
 
 
 def self_test():
+    now = datetime.datetime(2026, 12, 8, 22, 0, tzinfo=datetime.timezone.utc)
+    xs = [{"id": 1}, {"id": 2}]
+    assert next_x(xs, None, now) == [{"id": 1}] and next_x([], None, now) == []
+    assert next_x(xs, "2026-12-08T20:30:00+00:00", now) == []  # 1.5 h ago: wait
+    assert next_x(xs, "2026-12-08T19:29:00+00:00", now) == [{"id": 1}]  # 2.5 h ago: next one
     row = {"channel": "linkedin", "hook": "Hook.", "body": "Body. Link is in the comments.", "cta": "", "hashtags": None}
     assert compose_text(row) == "Hook.\n\nBody. Link is in the comments."
     assert needs_link_comment(row, compose_text(row))
