@@ -185,7 +185,11 @@ def front(url):
 '''
 
 X_PROG = COMMON + r'''
-front("https://x.com/home"); time.sleep(5)
+front("https://x.com/home"); time.sleep(3)
+# X's SPA can take well over 5 s to draw (12-08 17:00 and 17:01 failed on a half-drawn page): wait for the profile link + composer
+for _ in range(50):
+    if js("!!document.querySelector('a[data-testid=\"AppTabBar_Profile_Link\"]') && !!document.querySelector('[data-testid=\"tweetTextarea_0\"]')"): break
+    time.sleep(0.5)
 # The switcher shows only an avatar in narrow windows; the Profile link carries the handle at any width.
 who = js("(()=>{const p=document.querySelector('a[data-testid=\"AppTabBar_Profile_Link\"]');const a=document.querySelector('[data-testid=\"SideNav_AccountSwitcher_Button\"]');return (p?'@'+p.getAttribute('href').replace('/',''):'')+'\\n'+(a?a.innerText:'')})()") or ""
 if ("@" + P["handle"]).lower() not in who.lower(): raise SystemExit("ACCOUNT MISMATCH on X: " + who.replace("\n", " "))
@@ -194,6 +198,10 @@ if P["image"]:
     doc = cdp("DOM.getDocument", depth=-1, pierce=True)
     nid = cdp("DOM.querySelector", nodeId=doc["root"]["nodeId"], selector='input[data-testid="fileInput"]')["nodeId"]
     cdp("DOM.setFileInputFiles", files=[P["image"]], nodeId=nid); time.sleep(6)
+# X can re-render the composer after an upload (12-08 17:00: "element not found" right after the image went in); wait for it
+for _ in range(40):
+    if js("!!document.querySelector('[data-testid=\"tweetTextarea_0\"]')"): break
+    time.sleep(0.5)
 click_el("document.querySelector('[data-testid=\"tweetTextarea_0\"]')"); time.sleep(0.5)
 type_lines(P["text"]); time.sleep(2)
 check_text("document.querySelector('[data-testid=\"tweetTextarea_0\"]')", "X")
