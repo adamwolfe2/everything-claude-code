@@ -1,9 +1,9 @@
 export const meta = {
   name: 'parallel-review',
-  description: 'Agent-team review: claude code-reviewer + security-reviewer + codex, dedup, adversarially verify, rank',
+  description: 'Agent-team review: claude code-reviewer + security-reviewer + codex + gemini, dedup, adversarially verify, rank',
   whenToUse: 'Before /cap on non-trivial diffs, or when the user asks for a deep multi-reviewer pass. Encodes the "parallel agents" + "agents managing agents" red tier.',
   phases: [
-    { title: 'Review', detail: 'three independent reviewers over the same diff' },
+    { title: 'Review', detail: 'four independent reviewers over the same diff' },
     { title: 'Verify', detail: 'adversarially confirm each finding is real' },
   ],
 }
@@ -41,7 +41,7 @@ const FINDINGS = {
   required: ['findings'],
 }
 
-// The codex lane must say whether it ran: an empty findings array from a dead lane reads as a clean review.
+// External lanes (codex, gemini) must say whether they ran: an empty findings array from a dead lane reads as a clean review.
 const CODEX_FINDINGS = {
   ...FINDINGS,
   properties: {
@@ -85,6 +85,17 @@ Run exactly this one Bash command, with <repo-root> from \`git rev-parse --show-
 codex-lane closes stdin, uses its own temp files and time limits, and pauses itself on quota errors. Do not add \`timeout\`, \`&\`, pipes, or redirects, and do not call codex any other way. Give the Bash call a 660000 ms timeout.
 - Output starts with "UNAVAILABLE:", the script is missing, or the command fails: return status "unavailable", reason = that line (or the error), findings = [].
 - Otherwise: status "ok", findings parsed from the output (findings = [] only when Codex says the code is clean).`,
+  },
+  {
+    key: 'gemini',
+    agentType: 'general-purpose',
+    schema: CODEX_FINDINGS,
+    // No --mode: headless agy reads files but auto-denies edits/commands. --mode plan returns "" when Gemini tries a command (2026-12-10).
+    prompt: `Run an INDEPENDENT external review of ${scope} using Gemini 4 Neon (Antigravity CLI, Adam's Google subscription, no API key) as a second opinion.
+Run exactly this one Bash command, with <repo-root> from \`git rev-parse --show-toplevel\`, and give the Bash call a 660000 ms timeout:
+cd "<repo-root>" && agy -p "Review ${scope}. Read-only: do not edit files. For each issue output SEVERITY: file:line — issue — fix. <200 words. Focus on logic, edge-case and state bugs other reviewers miss. If clean, say so." --model gemini-4-neon-high --print-timeout 10m </dev/null
+- agy missing, non-zero exit, output mentions signing in or quota/limit, or output is empty: return status "unavailable", reason = the first line of output (or the error), findings = [].
+- Otherwise: status "ok", findings parsed from the output (findings = [] only when Gemini says the code is clean).`,
   },
 ]
 

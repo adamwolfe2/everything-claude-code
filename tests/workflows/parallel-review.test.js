@@ -44,9 +44,21 @@ const finding = { severity: 'HIGH', file: 'a.js', line: '3', issue: 'x', fix: 'y
     assert.ok(!/\btimeout \d/.test(codex.prompt), 'no GNU timeout');
     assert.deepStrictEqual(codex.opts.schema.required, ['status', 'findings']);
   });
+  await t('gemini lane runs agy headless on gemini-4-neon-high, read-only, and reports status', async () => {
+    const { calls } = await run((label) => (label.startsWith('verify') ? { isReal: true, confidence: 'high', reasoning: '' } : { status: 'ok', findings: [] }));
+    const gemini = calls.find((c) => c.opts.label === 'review:gemini');
+    assert.ok(gemini, 'gemini lane exists');
+    assert.ok(gemini.prompt.includes('agy -p '), 'uses agy print mode');
+    assert.ok(gemini.prompt.includes('--model gemini-4-neon-high'), 'pins the model');
+    assert.ok(gemini.prompt.includes('</dev/null'), 'closes stdin');
+    assert.ok(!gemini.prompt.includes('--mode plan'), 'plan mode returns empty output');
+    assert.ok(!gemini.prompt.includes('--dangerously-skip-permissions'), 'never auto-approves');
+    assert.deepStrictEqual(gemini.opts.schema.required, ['status', 'findings']);
+  });
   await t('unavailable codex lane and a dead reviewer are reported, not read as clean', async () => {
     const { result, logs } = await run((label) => {
       if (label === 'review:codex') return { status: 'unavailable', reason: 'UNAVAILABLE: codex CLI not found on PATH', findings: [] };
+      if (label === 'review:gemini') return { status: 'unavailable', reason: 'Error: Please sign in', findings: [] };
       if (label === 'review:security') return null;
       if (label === 'review:quality') return { findings: [finding] };
       return { isReal: true, confidence: 'high', reasoning: 'seen in code' };
@@ -58,7 +70,9 @@ const finding = { severity: 'HIGH', file: 'a.js', line: '3', issue: 'x', fix: 'y
     assert.strictEqual(byLane.security.status, 'unavailable');
     assert.strictEqual(result.confirmed.length, 1);
     assert.ok(logs.some((m) => m.startsWith('UNAVAILABLE codex')), logs.join(' | '));
-    assert.ok(logs.some((m) => m.includes('1/3 reviewers ran')), logs.join(' | '));
+    assert.strictEqual(byLane.gemini.status, 'unavailable');
+    assert.ok(logs.some((m) => m.startsWith('UNAVAILABLE gemini')), logs.join(' | '));
+    assert.ok(logs.some((m) => m.includes('1/4 reviewers ran')), logs.join(' | '));
   });
   console.log(`\nPassed: ${passed}\nFailed: ${failed}`);
   process.exit(failed ? 1 : 0);
