@@ -491,7 +491,11 @@ export const register: Register = on => {
       )
     }
     // Pasted documents and long briefs match everything; route only short, human prompts.
-    const matched = isHuman && e.text.length < ROUTE_MAX_CHARS ? s.routes.filter(r => r.patterns.some(p => wordMatch(text, p))) : []
+    // Most specific route wins: longest matching pattern first (array order made broad routes like tier1 win).
+    const longestHit = (r: Route) => Math.max(0, ...r.patterns.filter(p => wordMatch(text, p)).map(p => p.length))
+    const matched = isHuman && e.text.length < ROUTE_MAX_CHARS
+      ? s.routes.filter(r => longestHit(r) > 0).sort((a, b) => longestHit(b) - longestHit(a))
+      : []
     s.routerChips = matched
       .slice(0, 2)
       .map(r => ({ label: r.tool, fill: r.tool.startsWith('/') ? `${r.tool} ` : `Use ${r.tool}: ` }))

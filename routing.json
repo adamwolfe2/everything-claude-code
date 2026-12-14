@@ -76,7 +76,7 @@
         "won't compile",
         "tsc error"
       ],
-      "tool": "build-error-resolver agent / /build-fix",
+      "tool": "build-error-resolver agent",
       "why": "minimal-diff build/type fixes, report first errors",
       "tier": "core"
     },
@@ -178,10 +178,11 @@
       "id": "marketing-email",
       "patterns": [
         "cold email",
-        "outreach",
         "prospecting",
         "sdr",
-        "outbound"
+        "outbound",
+        "outreach sequence",
+        "outreach email"
       ],
       "tool": "cold-email skill",
       "why": "B2B cold outreach + follow-ups; loads product-marketing.md",
@@ -216,12 +217,12 @@
     {
       "id": "marketing-launch",
       "patterns": [
-        "launch",
         "product hunt",
         "go-to-market",
-        "gtm",
         "announcement",
-        "waitlist"
+        "waitlist",
+        "product launch",
+        "launch plan"
       ],
       "tool": "launch skill",
       "why": "launch/GTM playbook",
@@ -310,13 +311,14 @@
     {
       "id": "overnight",
       "patterns": [
-        "overnight",
         "while i sleep",
         "unattended",
-        "run it tonight"
+        "run it tonight",
+        "keep going without me",
+        "overnight"
       ],
-      "tool": "/overnight",
-      "why": "semi-autonomous harness-only run, branch + morning report",
+      "tool": "mcp__autopilot__run action=away (harness-only work: /overnight)",
+      "why": "unattended product work; /overnight is only for harness evolution",
       "tier": "red"
     },
     {
@@ -407,22 +409,9 @@
         "look into",
         "investigate the landscape"
       ],
-      "tool": "/deep-research",
+      "tool": "anthropic-skills:deep-research skill",
       "why": "fan-out web search + adversarial verify + cited report",
       "tier": "core"
-    },
-    {
-      "id": "multi-repo",
-      "patterns": [
-        "across all repos",
-        "every project",
-        "all my repos",
-        "all 20",
-        "everywhere"
-      ],
-      "tool": "multi-repo-sweep (build it first)",
-      "why": "fan one task across all MEMORY projects \u2014 not yet built",
-      "tier": "dormant"
     },
     {
       "id": "browser-identity",
