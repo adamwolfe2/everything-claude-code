@@ -190,7 +190,7 @@ test('typecheck: a caller broken by an edit is reported even though it was not e
   await $.tool.call(edit('src/a.ts', 'c', 'd'))
   await clock.advance(20_000)
   // A different file: the context module answers an unchanged repeat read from context (a deny).
-  const next = ctx(await $.tool.call({ ...read, file_path: `${ROOT}/src/c.ts` }))
+  const next = ctx(await $.tool.call({ tool: 'Read', file_path: `${ROOT}/src/c.ts` } as never))
   expect(next).toContain('[typecheck] 1 errors')
   expect(next).toContain('src/b.ts:2: TS2554')
 })
