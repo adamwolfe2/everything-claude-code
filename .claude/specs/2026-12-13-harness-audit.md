@@ -7,6 +7,13 @@ Shared-checkout caution: the main session has uncommitted edits in `config/globa
 
 ---
 
+## Status (updated 2026-12-13, end of session)
+
+**Done:** browser no-ask + popup auto-approve (cb65b57) · rtk excludes, job/stale alerts, route-log redaction (ff13451) · router fixes (9fea00e) · /verify rewrite, safe-feature-slice caller step, 20 unused tools deleted (154314d) · realos CLAUDE.md -> AGENTS.md (realos #287) · disk 5 -> 32 GiB (175 worktrees) · invoice-sync deps + cleanup protection · rize/evolve/Aside/crontab jobs paused · vendhub.md PROD fix · MEMORY index fixes.
+**Skipped (verified unnecessary):** CLAUDE_CONFIG_DIR pinning (jobs auth fine under launchd); rize "or {}" fix (would hide a lapsed-subscription error).
+**Adam:** authrestart update + disable auto installs + AC/lid open · Login Items: add Paseo + Tailscale, remove Aside · iPhone Tailscale (offline 14d) · Mercury sign-in · rotate 2 Anthropic + 2 OpenAI keys from routing log · Meta System User token · GitHub report PAT · VendHub posts in review · Rize subscription decision · Claude in Chrome "act without asking".
+**Still open:** autopilot mod 2 pre-existing test failures (ui.render tree element) · research-queue archive · memory diary trims · repo AGENTS.md check lines (vending-website, evpdx-demo) · projects.json registrations · README hooks section · evals for actions 1/5/8.
+
 ## 1) Top 10 actions (ranked by impact / effort)
 
 ### 1. Stop checks from passing when they actually failed (rtk, `| grep`, `diff`)
