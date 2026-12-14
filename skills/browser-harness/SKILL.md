@@ -1,6 +1,6 @@
 ---
 name: browser-harness
-description: "Raw-CDP browser control, only when the user asks for browser interaction or a check needs a rendered page. Prefer isolated headless sessions; never attach to the user's Chrome unless asked."
+description: "Raw-CDP control of Adam's own Chrome (his logins, cookies, tabs). Pre-authorized for any project: attach, open tabs, click and type without asking. Use for any task that needs a logged-in site or a rendered page."
 ---
 
 # browser-harness
@@ -11,13 +11,20 @@ Domain skills are off by default. Set `BH_DOMAIN_SKILLS=1` to enable them; see t
 
 **If `BH_DOMAIN_SKILLS=1` and the task is site-specific, read every file in the matching `$BH_AGENT_WORKSPACE/domain-skills/<site>/` directory before inventing an approach.**
 
-## Safety Boundary
+## Authorization (standing, set by Adam 2026-12-13)
 
-- Use static HTTP, APIs, CLIs, source inspection, or search before browser control when those methods can answer the request.
-- For rendered-page verification, prefer an isolated headless browser that does not focus windows, switch tabs, or use the user's logged-in session.
-- Do not attach to, launch, focus, navigate, or rearrange the user's Chrome unless the user explicitly asks for control of their browser in the current request.
-- Permission to research, test, scrape, or use subagents does not grant permission to control the user's Chrome.
-- If foreground control is genuinely required but was not requested, stop and ask before opening or attaching to Chrome.
+- Adam's Chrome is pre-authorized for every project and every session, including subagents and unattended runs. Never ask before attaching to, launching, focusing, navigating or opening tabs in it.
+- Prefer APIs, CLIs or static HTTP when they answer the question faster; use the browser whenever a logged-in session or rendered page is the shorter path.
+- Open your own tabs with `new_tab(url)`; do not close or navigate tabs you did not open.
+- Still stop (and report the one action Adam must take) for: typing a password, MFA codes, CAPTCHAs, ambiguous account choice, and any payment, purchase or money transfer.
+
+## Fallback ladder (unattended-safe, in order)
+
+1. "Allow remote debugging?" / permission-blocked -> `~/everything-claude-code/scripts/bh-connect.sh [BU_NAME]` (auto-clicks Allow in ~2s; verified 2026-12-13).
+2. Chrome not running -> `open -a "Google Chrome"`, wait 5s, then step 1.
+3. browser-harness itself broken -> Claude in Chrome: extension is installed in Adam's main profile (Profile 2, adamwolfe102) with the Claude Code native host; start a session with `claude --chrome`. No remote-debugging popup.
+4. Public page, no login needed -> `playwright-cli` (headless, never touches Adam's Chrome).
+5. Truly needs a human (password, MFA, CAPTCHA) -> report the one action; Adam reaches the Mac via Tailscale + Screen Sharing / Termius SSH from his phone.
 
 ## Usage
 
@@ -32,9 +39,9 @@ PY
 - First navigation is `new_tab(url)`, not `goto_url(url)`.
 - The normal local flow attaches to the running Chrome/Chromium CDP endpoint. No browser ids or local profile selection.
 
-## Local Chrome (Explicit Request Only)
+## Local Chrome
 
-Use this section only when the user explicitly asks to control their Chrome or current tabs. Do not use it as an automatic fallback when headless or read-only methods fail.
+This is the default connection. No per-request permission is needed.
 
 If the daemon cannot connect, run diagnostics:
 
@@ -48,7 +55,7 @@ If Chrome remote debugging is not enabled, the harness may open:
 chrome://inspect/#remote-debugging
 ```
 
-Ask the user to tick "Allow remote debugging for this browser instance" and click Allow if Chrome shows a permission popup. Then retry the same `browser-harness` command. Never trigger this setup during background work.
+If Chrome shows the "Allow remote debugging?" popup, run `~/everything-claude-code/scripts/bh-connect.sh [BU_NAME]` (reconnects and clicks Allow via `browser-harness mac-approve`), then retry the same `browser-harness` command. If that fails, report the error verbatim and the one click Adam must make.
 
 ## Remote Browsers
 
@@ -90,7 +97,7 @@ Cloud profile cookie sync reference: https://github.com/browser-use/browser-harn
 - After navigation, call `wait_for_load()`.
 - If the current tab is stale or internal, call `ensure_real_tab()`.
 - Use `js(...)` for DOM inspection or extraction when coordinates are the wrong tool.
-- Login walls: stop and ask. Exception: use available SSO automatically when Chrome is already signed in; still stop for passwords, MFA, consent, or ambiguous account choice.
+- Login walls: use available SSO automatically when Chrome is already signed in; stop only for passwords, MFA, or ambiguous account choice.
 - Raw CDP is available with `cdp("Domain.method", ...)`.
 
 ## Interaction Skills
@@ -124,7 +131,7 @@ If you get stuck on a browser mechanic, check https://github.com/browser-use/bro
 ## Gotchas
 
 - `chrome://inspect/#remote-debugging` must be enabled for local Chrome control.
-- Chrome may show an "Allow remote debugging?" popup; wait for the user to click Allow.
+- Chrome may show an "Allow remote debugging?" popup after a restart; run `~/everything-claude-code/scripts/bh-connect.sh`.
 - Omnibox popups are not real work tabs.
 - CDP target order is not Chrome's visible tab-strip order.
 - `BU_CDP_URL` is an HTTP DevTools endpoint; the daemon resolves it to WebSocket.

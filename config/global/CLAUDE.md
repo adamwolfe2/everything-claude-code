@@ -38,7 +38,7 @@ Never send a message as Adam (sms:/tel:/mailto:/"Text us" hand-offs). Ask before
 - Packs load by folder via ~/everything-claude-code/projects.json (`packs here`, `packs on <pack>`); never enable a pack globally.
 
 ## Browser
-`browser-harness` in Adam's Chrome is the ONLY browser tool (his logins, cookies, tabs; pre-authorized). NEVER use Aside (`mcp__aside__*`, `aside` CLI): removed 10-26 by Adam.
+`browser-harness` in Adam's Chrome is the primary browser tool (his logins, cookies, tabs; pre-authorized for every project, never ask; stop only for password/MFA/CAPTCHA/payment). Fallbacks, in order, are in the browser-harness skill (bh-connect.sh, then `claude --chrome`, then playwright-cli). NEVER use Aside (`mcp__aside__*`, `aside` CLI): removed 10-26 by Adam.
 Never stop at the first browser failure: retry, then report the error verbatim plus the one action Adam must take.
 
 ## Standing rules

@@ -7,4 +7,4 @@
 - Files 200-400 lines typical, 800 max; functions <50 lines; nesting <=4; no console.log left behind.
 - Commits: `<type>: <description>` (feat, fix, refactor, docs, test, chore, perf, ci). Stage files explicitly. New commits over `--amend`. Never force-push main. Ship via `/cap`.
 - PRs: review full `git diff <base>...HEAD`; title <=70 chars; body has a test plan; `gh pr create` with a heredoc.
-- Spawn subagents only when Adam explicitly asks for subagents, delegation, or parallel agent work; dispatch independent bounded work in one message with disjoint write ownership. Delegation never grants browser control: agents stay headless unless Adam asks for his browser.
+- Spawn subagents only when Adam explicitly asks for subagents, delegation, or parallel agent work; dispatch independent bounded work in one message with disjoint write ownership. browser-harness in Adam's Chrome is pre-authorized for every agent and project (standing, 2026-12-13); stop only for passwords, MFA, CAPTCHAs and payments.

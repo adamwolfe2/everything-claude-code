@@ -22,13 +22,14 @@ function test(name, fn) {
   }
 }
 
-test('browser skill requires explicit permission before controlling user Chrome', () => {
+test('browser skill carries standing authorization with hard stops', () => {
   const skill = read('skills/browser-harness/SKILL.md');
 
-  assert.match(skill, /user explicitly asks?[^\n]*(?:Chrome|browser)/i);
-  assert.match(skill, /user(?:'s)? Chrome/i);
-  assert.match(skill, /headless/i);
-  assert.doesNotMatch(skill, /Always use browser-harness for any web interaction/i);
+  assert.match(skill, /pre-authorized/i);
+  assert.doesNotMatch(skill, /stop and ask before opening or attaching/i);
+  assert.match(skill, /password/i);
+  assert.match(skill, /MFA/);
+  assert.match(skill, /payment/i);
 });
 
 test('agent rules preserve explicit parallel-work authorization', () => {
