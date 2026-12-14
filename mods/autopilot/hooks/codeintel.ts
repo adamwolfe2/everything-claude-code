@@ -11,7 +11,9 @@ const DEBOUNCE_MS = 20_000
 const TSC_TIMEOUT_MS = 120_000
 const TSC_LINE = /^(.+?)\((\d+),\d+\): error (TS\d+: .*)$/
 const DECL = /^[ \t]*export\s+(?:default\s+)?(?:async\s+)?function\s*\*?\s*(\w+)|^[ \t]*export\s+(?:const|class)\s+(\w+)|^def\s+(\w+)/gm
-const TEST_FILE = /(^|\/)(tests?|__tests__)\/|[._](test|spec)\.\w+$/
+// Framework entry points share names across every route; a caller list for them is noise.
+const CONVENTION_NAME = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|Page|Layout|Loading|NotFound|Error|default|metadata|generateMetadata|generateStaticParams|middleware|config|handler|main|register)$/
+const TEST_FILE =/(^|\/)(tests?|__tests__)\/|[._](test|spec)\.\w+$/
 const SPEC_MAX_AGE_MS = 2 * 24 * 60 * 60_000
 const SPEC_PATH = /`([\w@.\-/[\]()]+)`/g
 
@@ -89,7 +91,7 @@ async function callers($: EngineInterface, root: string, file: string, before: s
     const end = before.indexOf('\n', m.index)
     const line = before.slice(m.index, end < 0 ? undefined : end)
     const key = `${root}:${name}`
-    if (!name || after.includes(line) || notedSymbols.has(key)) continue
+    if (!name || CONVENTION_NAME.test(name) || after.includes(line) || notedSymbols.has(key)) continue
     notedSymbols.add(key)
     const run = await $.process.run(['git', '-C', root, 'grep', '-l', '-w', '-e', name, '--'], { timeoutMs: 3_000 })
     const used = run.stdout.split('\n').filter(p => p && `${root}/${p}` !== file)

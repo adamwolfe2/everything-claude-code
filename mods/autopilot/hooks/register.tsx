@@ -6,6 +6,7 @@ import type { Chip } from '../types'
 import { registerHq, registerHqCommand } from './hq'
 import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
+import { codeintelPending, withCodeintel } from './codeintel'
 import { modLog } from './modlog'
 import { AUDIT, AWAY_NEXT, AWAY_START, CATALOG, CORRECTION_NOTE, HANDOFF, LEFT, MISTAKE_NOTE, SITE } from './prompts'
 
@@ -460,6 +461,7 @@ export const register: Register = on => {
       notes.push(`[router] ${top.tool}: ${top.why ?? top.id}`)
     }
     if (matched.length > 0) await logRoute($, e.text, matched).catch((err: unknown) => $.ui.log(`autopilot routing-log: ${String(err)}`, { to: 'debug' }))
+    notes.push(...codeintelPending())
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(($, e, next) => next(e))
 
@@ -551,7 +553,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
-    const ran = await next(e)
+    const ran = await withCodeintel($, e, await next(e))
     if (ran.deny !== undefined || e.agentId !== undefined) return ran
     if (e.tool === 'Skill' && 'skill' in e) {
       $.ui.toast(`Using /${String(e.skill)}`)
