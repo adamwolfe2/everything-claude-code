@@ -69,7 +69,7 @@ function bottom(on: On, log: { registered: string[]; tools: string[]; writes: st
   // A Bash command carrying `#fail` fails, as a red check does live.
   on('tool.call', (_$, e) => ({ result: 'ok', ...('command' in e && String(e.command).includes('#fail') ? { isError: true } : {}) }))
   on('turn.complete', () => ({ text: '' }))
-  on('ui.render', () => null as never)
+  on('ui.render', () => ({ type: 'Box' }))
   on('ui.status', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
 }

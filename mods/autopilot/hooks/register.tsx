@@ -26,8 +26,9 @@ const READ_WARN_CHARS = 24_000
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico|pdf)$/i
 const SOFT_CTX = 400_000
 const HARD_CTX = 600_000
-const SOFT_READS = 300_000_000
-const HARD_READS = 600_000_000
+// 12-13 digest: worst week session 286M, 5 sessions >100M. Old 300M/600M never fired.
+const SOFT_READS = 100_000_000
+const HARD_READS = 250_000_000
 const RULES_MAX = 8_000
 const DEV_PORTS = [3000, 5173]
 const LOCK_LIVE_MS = 20 * 60_000

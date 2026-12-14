@@ -139,7 +139,7 @@ When `--apply` is passed:
 1. Archive PRUNE candidates to `archive/skills/` or `archive/commands/`
 2. Create new skills for PROMOTE candidates (scaffolded SKILL.md with extracted pattern)
 3. Update REWRITE skill descriptions
-4. Append research-queue items to `~/.claude/research-queue.md` (consumed by /research)
+4. Append research-queue items to `~/.claude/research-queue.md` (consumed by /research), only ones no open item already covers; one line each, no stats blocks
 
 Commit each change individually with `chore(digest): <change>` so it's auditable.
 
