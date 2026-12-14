@@ -80,6 +80,8 @@ async function typecheck($: EngineInterface, root: string) {
       .map(line => TSC_LINE.exec(line.trim()))
       .filter((m): m is RegExpExecArray => m !== null)
       .map(m => ({ file: norm(m[1]!.startsWith('/') ? m[1]! : `${root}/${m[1]}`), text: `${m[1]}:${m[2]}: ${m[3]}` }))
+    // tsc exits 0 (clean) or 2 (errors); anything else (timeout, npx failure) is no reading at all.
+    if (run.exitCode !== 0 && run.exitCode !== 2) return
     const before = baseline.get(root)
     baseline.set(root, new Set(all.map(x => x.text)))
     const isNew = (t: string) => (before === undefined ? all.length <= 15 : !before.has(t))
@@ -126,13 +128,16 @@ async function currentSpec($: EngineInterface, root: string) {
   const path = `${dir}/${newest.name}`
   if (spec?.path !== path || spec.mtimeMs !== newest.mtimeMs) {
     const text = await $.fs.read(path)
+    // A finished spec (every box ticked) no longer defines the scope of new work.
+    const isDone = /- \[x\]/i.test(text) && !/- \[ \]/.test(text)
     const paths = [...text.matchAll(SPEC_PATH)].map(m => m[1]!.replace(/^\.\//, '')).filter(p => p.includes('/') || /\.\w{1,5}$/.test(p))
-    spec = { path, mtimeMs: newest.mtimeMs, paths }
+    spec = { path, mtimeMs: newest.mtimeMs, paths: isDone ? [] : paths }
   }
   return spec
 }
 
-async function scopeNote($: EngineInterface, root: string, file: string): Promise<string | undefined> {
+async function scopeNote($: EngineInterface, root: string, path: string): Promise<string | undefined> {
+  const file = norm(path)
   const rel = file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file
   if (notedScope.has(file) || TEST_FILE.test(rel) || rel.startsWith('.claude/')) return undefined
   const current = await currentSpec($, root)
@@ -144,12 +149,12 @@ async function scopeNote($: EngineInterface, root: string, file: string): Promis
   return `[scope] ${rel} is not in spec ${specRel}; if this is out of scope, say why in your reply.`
 }
 
-async function editNotes($: EngineInterface, e: Record<string, unknown>): Promise<string[]> {
+async function editNotes($: EngineInterface, e: Record<string, unknown>, isMain: boolean): Promise<string[]> {
   const file = typeof e.file_path === 'string' ? e.file_path : ''
   if (!file.startsWith('/')) return []
   const root = await repoRoot($, file)
   if (!root) return []
-  if (TS_FILE.test(file)) {
+  if (isMain && TS_FILE.test(file)) {
     edited.add(norm(file))
     await scheduleTypecheck($, root)
   }
@@ -171,7 +176,7 @@ export async function withCodeintel($: EngineInterface, e: ToolCallInput, ran: T
     const notes = e.agentId === undefined ? takeReady() : []
     if (ran.isError !== true && EDIT_TOOL.test(e.tool)) {
       notes.push(
-        ...(await editNotes($, e as unknown as Record<string, unknown>).catch((err: unknown) => {
+        ...(await editNotes($, e as unknown as Record<string, unknown>, e.agentId === undefined).catch((err: unknown) => {
           $.ui.log(`autopilot codeintel: ${String(err)}`, { to: 'debug' })
           return []
         })),
@@ -187,4 +192,14 @@ export async function withCodeintel($: EngineInterface, e: ToolCallInput, ran: T
 // In register.tsx's prompt.submit hook: append these to the prompt's context.
 export function codeintelPending(): string[] {
   return takeReady()
+}
+
+// register.tsx's session.end hook: a pending check must not report into the next conversation.
+export function resetCodeintel(): void {
+  for (const timer of timers.values()) timer.cancel()
+  timers.clear()
+  edited.clear()
+  ready.clear()
+  notedSymbols.clear()
+  notedScope.clear()
 }

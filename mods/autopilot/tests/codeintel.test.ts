@@ -194,3 +194,20 @@ test('typecheck: a caller broken by an edit is reported even though it was not e
   expect(next).toContain('[typecheck] 1 errors')
   expect(next).toContain('src/b.ts:2: TS2554')
 })
+
+test('typecheck: a crashed run (not exit 0/2) is not a baseline; subagent edits start no check', async ($, on) => {
+  const clock = mock.clock(on)
+  const w: World = { files: tsRepo(), runs: [], tsc: () => ok('npx: command failed\n', 1) }
+  bottom(on, w)
+  await $.tool.call(edit('src/a.ts'))
+  await clock.advance(20_000)
+  w.tsc = () => ok('src/other.ts(1,1): error TS1005: ; expected.\n', 2)
+  await $.tool.call(edit('src/a.ts', 'c', 'd'))
+  await clock.advance(20_000)
+  // Still no baseline: the first real reading of a near-clean repo reports what it finds.
+  expect(ctx(await $.tool.call({ tool: 'Read', file_path: `${ROOT}/src/z.ts` } as never))).toContain('src/other.ts:1')
+  const before = w.runs.filter(a => a.includes('tsc')).length
+  await $.tool.call({ ...(edit('src/a.ts', 'e', 'f') as object), agentId: 'sub-1' } as never)
+  await clock.advance(30_000)
+  expect(w.runs.filter(a => a.includes('tsc')).length).toBe(before)
+})

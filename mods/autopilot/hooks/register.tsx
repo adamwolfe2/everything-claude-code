@@ -6,7 +6,7 @@ import type { Chip } from '../types'
 import { registerHq, registerHqCommand } from './hq'
 import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
-import { codeintelPending, withCodeintel } from './codeintel'
+import { codeintelPending, resetCodeintel, withCodeintel } from './codeintel'
 import { contextNotes, noteTurn, projectCard, registerContext, repeatRead, resetContext, withContext } from './context'
 import { guardCall, guardResult, registerGuards } from './guards'
 import { modLog } from './modlog'
@@ -679,6 +679,7 @@ export const register: Register = on => {
   // A manual /clear starts a new conversation; its counters must not carry over (session.start does not re-fire).
   on('session.end', async ($, e, next) => {
     resetContext()
+    resetCodeintel()
     if (e.reason === 'clear') resetCounters()
     return next(e)
   }).catch(($, e, next) => next(e))
