@@ -13,13 +13,13 @@ export async function notifyAdam($: EngineInterface, text: string): Promise<bool
     const recent = sent.filter(t => now - t < HOUR_MS)
     sent.splice(0, sent.length, ...recent)
     if (recent.length >= MAX_PER_HOUR) {
-      $.ui.log(`autopilot notify: rate limit (${MAX_PER_HOUR}/h), dropped: ${text.slice(0, 80)}`, { to: 'debug' })
+      $.ui.log(`autopilot notify: rate limit (${MAX_PER_HOUR}/h), one DM dropped`, { to: 'debug' })
       return false
     }
     sent.push(now)
     const home = (await $.env.get('HOME')) ?? ''
     void $.process
-      .run(['bash', `${home}/everything-claude-code/scripts/slack-dm.sh`, text.slice(0, 1500)], { cwd: '/tmp', timeoutMs: 90_000 })
+      .run(['bash', `${home}/everything-claude-code/scripts/slack-dm.sh`, '--', text.slice(0, 1500)], { cwd: '/tmp', timeoutMs: 90_000 })
       .then(run => {
         if (run.exitCode !== 0) $.ui.log(`autopilot notify: slack-dm exited ${run.exitCode}: ${run.stderr.slice(0, 200)}`, { to: 'debug' })
       })

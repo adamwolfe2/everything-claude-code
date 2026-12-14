@@ -23,7 +23,7 @@ function bottom(on: On, runs: string[][]) {
   on('turn.complete', () => ({ text: '' }))
 }
 
-const dms = (runs: string[][]) => runs.filter(r => r[1] === SCRIPT).map(r => r[2])
+const dms = (runs: string[][]) => runs.filter(r => r[1] === SCRIPT).map(r => (expect(r[2]).toBe("--"), r[3]))
 
 test('/notify sends one DM through slack-dm.sh, and at most 6 an hour', async ($, on) => {
   const runs: string[][] = []
