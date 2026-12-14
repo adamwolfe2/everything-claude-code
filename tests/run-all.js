@@ -15,6 +15,7 @@ const testFiles = [
   'lib/utils.test.js',
   'lib/correction-rate.test.js',
   'lib/skill-prune.test.js',
+  'lib/mod-report.test.js',
   'lib/package-manager.test.js',
   'hooks/hooks.test.js',
   'lib/packs.test.mjs',
