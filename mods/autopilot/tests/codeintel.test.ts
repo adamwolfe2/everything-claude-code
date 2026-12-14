@@ -189,7 +189,8 @@ test('typecheck: a caller broken by an edit is reported even though it was not e
   w.tsc = () => ok('src/b.ts(2,22): error TS2554: Expected 3 arguments, but got 2.\n', 2)
   await $.tool.call(edit('src/a.ts', 'c', 'd'))
   await clock.advance(20_000)
-  const next = ctx(await $.tool.call(read))
+  // A different file: the context module answers an unchanged repeat read from context (a deny).
+  const next = ctx(await $.tool.call({ ...read, file_path: `${ROOT}/src/c.ts` }))
   expect(next).toContain('[typecheck] 1 errors')
   expect(next).toContain('src/b.ts:2: TS2554')
 })

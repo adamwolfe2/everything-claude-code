@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, On, ToolCallResult } from 'claude-code'
-import { contextNotes, leanIndex, noteTurn, projectCard, registerContext, repeatRead, withContext } from '../hooks/context'
+import { contextNotes, noteTurn, projectCard, registerContext, repeatRead, resetContext, withContext } from '../hooks/context'
 
 type World = {
   now?: number
@@ -77,51 +77,6 @@ test("compaction keeps Adam's instructions, adds the preserve list, passes trigg
   expect(skipped).toEqual({ skip: 'off' })
 })
 
-const INDEX = `# Memory index
-Projects only.
-
-## Projects
-- [CASCADA pitch site](cascada-demo.md) — ~/cascada-demo · LIVE cascadapdx.vercel.app 12-12: cutaway hero
-- [Pocket](agent-nook.md) — ~/agent-nook-modules feat/pocket + ~/pocket
-- [VendHub index](vendhub-index.md) — READ before any VendHub work: 81 entries
-- [Our Moving Castle](moving-castle.md)
-- VendHub ACTIVE LANES: read ~/vendhub-website/.claude/LANES.md before ANY edit
-- [LeaseStack: merge without asking](feedback.md) — 11-20 standing yes to merge/push
-
-## Always-on preferences
-- [Travel](travel.md) — Adam abroad, phone-only via Paseo; nothing may need a local click
-`
-
-test('memory index: Projects lines keep name, link, paths and LIVE; READ lines and other sections untouched', async () => {
-  const lean = leanIndex(INDEX)
-  expect(lean).toContain('- [CASCADA pitch site](cascada-demo.md) — ~/cascada-demo LIVE\n')
-  expect(lean).toContain('- [Pocket](agent-nook.md) — ~/agent-nook-modules ~/pocket\n')
-  expect(lean).toContain('- [VendHub index](vendhub-index.md) — READ before any VendHub work: 81 entries\n')
-  expect(lean).toContain('- [Our Moving Castle](moving-castle.md)\n')
-  expect(lean).toContain('- VendHub ACTIVE LANES: read ~/vendhub-website/.claude/LANES.md before ANY edit\n')
-  expect(lean).toContain('- [LeaseStack: merge without asking](feedback.md)\n')
-  expect(lean.slice(lean.indexOf('## Always-on'))).toBe(INDEX.slice(INDEX.indexOf('## Always-on')))
-  expect(lean.length < INDEX.length).toBe(true)
-  // Clean: no Projects section, nothing changes.
-  expect(leanIndex('# Notes\n- [a](a.md) — long text here\n')).toBe('# Notes\n- [a](a.md) — long text here\n')
-})
-
-test('prompt.context leans only the MEMORY.md file; without instruction files it passes through', async () => {
-  const files = [
-    { path: '/home/adam/.claude/CLAUDE.md', kind: 'user', content: '## Projects\n- [x](x.md) — keep all of this' },
-    { path: '/home/adam/.claude/projects/-Users-adam/memory/MEMORY.md', kind: 'memory', content: INDEX },
-  ]
-  const blocks = [{ name: 'claudeMd', text: 'x' }]
-  const hook = hooks()['prompt.context']
-  const out = (await hook?.(fake({}), { blocks, instructionFiles: files }, async () => ({ blocks, instructionFiles: files }) as never)) as {
-    instructionFiles: { content: string }[]
-  }
-  expect(out.instructionFiles[0]?.content).toBe(files[0]?.content)
-  expect(out.instructionFiles[1]?.content).toBe(leanIndex(INDEX))
-  const bare = await hook?.(fake({}), { blocks }, async () => ({ blocks }) as never)
-  expect(bare).toEqual({ blocks })
-})
-
 test('a repeat read of an unchanged file is answered once from context; ranges, edits and changes go through', async () => {
   const w: World = { mtime: 1 }
   const $ = fake(w)
@@ -158,7 +113,7 @@ test('compaction and session end forget earlier reads', async () => {
   await hooks()['session.compact']?.($, { trigger: 'auto', messages: [] }, async () => ({ messages: [] }) as never)
   expect(await repeatRead($, read('/r/e.ts'))).toBe(undefined)
   await withContext($, read('/r/f.ts'), OK)
-  await hooks()['session.end']?.($, { reason: 'clear' }, async () => ({}) as never)
+  resetContext()
   expect(await repeatRead($, read('/r/f.ts'))).toBe(undefined)
 })
 

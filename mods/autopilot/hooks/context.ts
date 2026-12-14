@@ -1,7 +1,7 @@
-import type { EngineInterface, InstructionFile, On, PromptSubmitInput, ToolCallResult } from 'claude-code'
+import type { EngineInterface, On, PromptSubmitInput, ToolCallResult } from 'claude-code'
 import { modLog } from './modlog'
 
-// Less re-sent context per turn: sharper compaction, a lean memory index, no repeat reads,
+// Less re-sent context per turn: sharper compaction, no repeat reads,
 // a one-shot project card, an idle-cache warning, and a spec nudge on large diffs.
 
 const COMPACT_NOTE = `[autopilot] Preserve verbatim: the current task and its acceptance checks; the spec path; repo and branch; every file edited; unresolved errors with their exact text; the commands that verify the work; decisions Adam made; pending next steps.
@@ -39,26 +39,6 @@ async function git($: EngineInterface, root: string, args: string[]): Promise<st
     return undefined
   }
 }
-
-// --- 2. Lean memory index: `## Projects` lines keep name, link, ~/paths and LIVE/ACTIVE/READ. ---
-
-function leanLine(line: string): string {
-  const m = /^(- \[[^\]]+\]\([^)]+\))\s+—\s+(.*)$/.exec(line)
-  // READ lines are instructions ("READ before any X work"): kept whole.
-  if (!m?.[1] || m[2] === undefined || /\bREAD\b/.test(m[2])) return line
-  const keep = [...new Set([...(m[2].match(/~\/[\w./-]*[\w/]/g) ?? []), ...(m[2].match(/\b(LIVE|ACTIVE)\b/g) ?? [])])]
-  return keep.length > 0 ? `${m[1]} — ${keep.join(' ')}` : m[1]
-}
-
-export function leanIndex(text: string): string {
-  const start = text.search(/^## Projects[ \t]*$/m)
-  if (start < 0) return text
-  const after = text.slice(start + 1).search(/^## /m)
-  const end = after < 0 ? text.length : start + 1 + after
-  return text.slice(0, start) + text.slice(start, end).split('\n').map(leanLine).join('\n') + text.slice(end)
-}
-
-const isMemoryIndex = (f: InstructionFile) => f.path.endsWith('/memory/MEMORY.md')
 
 // --- 4. Project card: what 5-10 orientation calls would fetch, in <= 25 lines. ---
 
@@ -225,7 +205,13 @@ export async function contextNotes($: EngineInterface, e: PromptSubmitInput): Pr
   }
 }
 
-// --- 1 + 2. Events register.tsx does not hook: compaction, first-message context, session end. ---
+// --- 1. Compaction: an event register.tsx does not hook. ---
+
+// register.tsx's session.end hook calls this: after the session ends nothing read before is in context.
+export function resetContext(): void {
+  s.reads.clear()
+  s.lastDoneAt = 0
+}
 
 export function registerContext(on: On): void {
   // Steer the summary; never skip it or touch `trigger`.
@@ -239,23 +225,5 @@ export function registerContext(on: On): void {
     return done
   }).catch(($, e, next) => next(e))
 
-  // /clear ends the session: nothing read before it is in context.
-  on('session.end', async ($, e, next) => {
-    s.reads.clear()
-    s.lastDoneAt = 0
-    return next(e)
-  }).catch(($, e, next) => next(e))
-
-  // MEMORY.md rides in the claudeMd block as an instruction file.
-  on('prompt.context', async ($, e, next) => {
-    const ran = await next(e)
-    const files = ran.instructionFiles ?? e.instructionFiles
-    const index = files?.find(isMemoryIndex)
-    if (!files || !index) return ran
-    const content = leanIndex(index.content)
-    if (content === index.content) return ran
-    await modLog($, 'lean-memory', { before: index.content.length, after: content.length })
-    return { ...ran, instructionFiles: files.map(f => (f === index ? { ...f, content } : f)) }
-  }).catch(($, e, next) => next(e))
 }
 

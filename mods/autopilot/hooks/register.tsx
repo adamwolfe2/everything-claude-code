@@ -7,6 +7,7 @@ import { registerHq, registerHqCommand } from './hq'
 import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
 import { codeintelPending, withCodeintel } from './codeintel'
+import { contextNotes, noteTurn, projectCard, registerContext, repeatRead, resetContext, withContext } from './context'
 import { guardCall, guardResult, registerGuards } from './guards'
 import { modLog } from './modlog'
 import { NOTIFY_COMMAND, notifyAwayEnd, notifyWait, registerNotify } from './notify'
@@ -355,6 +356,7 @@ async function codexReview($: EngineInterface, focus: string) {
 export const register: Register = on => {
   registerHq(on)
   registerGuards(on)
+  registerContext(on)
   registerSpec(on)
   registerNotify(on)
 
@@ -457,6 +459,8 @@ export const register: Register = on => {
       s.loadedProjects.add(project)
       s.project = project
       notes.push(await projectRules($, project))
+      const card = await projectCard($, `${s.home}/${project}`)
+      if (card) notes.push(card)
       $.ui.toast(`Project: ${project} (rules loaded)`)
     }
     if (s.budget !== 'ok' && s.budget !== s.budgetNoted) {
@@ -482,7 +486,7 @@ export const register: Register = on => {
       notes.push(`[router] ${top.tool}: ${top.why ?? top.id}`)
     }
     if (matched.length > 0) await logRoute($, e.text, matched).catch((err: unknown) => $.ui.log(`autopilot routing-log: ${String(err)}`, { to: 'debug' }))
-    notes.push(...codeintelPending())
+    notes.push(...codeintelPending(), ...(await contextNotes($, e)))
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(($, e, next) => next(e))
 
@@ -561,6 +565,8 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'Read' }, async ($, e, next) => {
+    const repeat = await repeatRead($, e)
+    if (repeat) return { deny: repeat }
     const input = e as unknown as { file_path: string; offset?: number; limit?: number }
     if (input.offset != null || input.limit != null || NOT_TEXT.test(input.file_path)) return next((await shrinkRead($, e)) ?? e)
     const { size } = await $.fs.stat(input.file_path)
@@ -578,7 +584,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const guard = await guardCall($, e)
     if (guard) return guard
-    const ran = await guardResult($, e, await withCodeintel($, e, await trimResult($, e, await next(e))))
+    const ran = await guardResult($, e, await withContext($, e, await withCodeintel($, e, await trimResult($, e, await next(e)))))
     if (ran.deny !== undefined || e.agentId !== undefined) return ran
     if (e.tool === 'Skill' && 'skill' in e) {
       $.ui.toast(`Using /${String(e.skill)}`)
@@ -632,6 +638,7 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    await noteTurn($, e)
     if (e.agentId !== undefined) return next(e)
     s.cacheReads += e.usage?.cache_read_input_tokens ?? 0
     if (s.pendingFresh) {
@@ -671,6 +678,7 @@ export const register: Register = on => {
 
   // A manual /clear starts a new conversation; its counters must not carry over (session.start does not re-fire).
   on('session.end', async ($, e, next) => {
+    resetContext()
     if (e.reason === 'clear') resetCounters()
     return next(e)
   }).catch(($, e, next) => next(e))
