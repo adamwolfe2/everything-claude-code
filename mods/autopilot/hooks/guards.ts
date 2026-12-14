@@ -22,7 +22,8 @@ const EMPTY_CATCH_JS = /\bcatch\s*(\([^()]*\))?\s*\{\s*\}|\.catch\(\s*(\([^()]*\
 const EMPTY_EXCEPT = /\bexcept\b[^:\n]*:\s*pass\b/g
 const TEST_FILE = /\.(test|spec)\.|(^|\/)(__tests__|tests)\/|(^|\/)test_[^/]*\.py$/
 const SKIP_MARK = /\.(skip|only)\(|\bx(it|describe|test)\(|\b(it|test)\.todo\(|@pytest\.mark\.skip/g
-const ASSERT = /\bexpect\(|\bassert/g
+// Calls (expect(, assertEqual(, assert.ok() and Python statements at line start; not the word in prose.
+const ASSERT = /\bexpect\(|\bassert[\w.]*\(|^\s*assert\s/gm
 const SECRET =
   /sk-ant-[A-Za-z0-9_-]{20,}|sk-proj-[A-Za-z0-9_-]{20,}|[sr]k[-_]live[-_][A-Za-z0-9]{16,}|gh[po]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|\bAKIA[0-9A-Z]{16}\b|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}/g
 // ponytail: placeholder heuristic (xxxx, EXAMPLE, ...); a real key that happens to contain one slips through.
@@ -68,13 +69,16 @@ function addedSecret(ps: Pair[]): string | undefined {
 
 async function secretAllowed($: EngineInterface, path: string): Promise<boolean> {
   const name = path.slice(path.lastIndexOf('/') + 1)
-  if (name.startsWith('.env') && !SAMPLE_ENV.test(name)) return true
+  if (/^\.env(\.[\w-]+)?$/.test(name) && !SAMPLE_ENV.test(name) && !/\.(ts|js|mjs|cjs|json|sh|py)$/.test(name)) return true
   const home = (await $.env.get('HOME')) ?? ''
   if (home && /^\.claude(-[\w-]+)?\//.test(path.slice(home.length + 1)) && path.startsWith(`${home}/`)) return true
   try {
-    const run = await $.process.run(['git', 'check-ignore', '-q', path], { cwd: path.slice(0, path.lastIndexOf('/')) || '/', timeoutMs: 3_000 })
-    // 0 = ignored; 128 = not inside a git repo, so nothing can commit it (local config such as ~/.codex).
-    return run.exitCode === 0 || run.exitCode === 128
+    // A new file may sit in a folder that does not exist yet: ask git from the nearest existing one.
+    let dir = path.slice(0, path.lastIndexOf('/')) || '/'
+    while (dir !== '/' && !(await $.fs.exists(dir))) dir = dir.slice(0, dir.lastIndexOf('/')) || '/'
+    const run = await $.process.run(['git', 'check-ignore', '-q', '--', path], { cwd: dir, timeoutMs: 3_000 })
+    // 0 = ignored; "not a git repository" = nothing can commit it (local config such as ~/.codex).
+    return run.exitCode === 0 || (run.exitCode === 128 && /not a git repository/.test(run.stderr))
   } catch (err) {
     $.ui.log(`autopilot guards: check-ignore ${path}: ${String(err)}`, { to: 'debug' })
     return false
@@ -183,8 +187,12 @@ async function gitVerdict($: EngineInterface, call: { sub: string; args: string[
   return env ? { guard: 'git-env', deny: `[guards] git add -A/. would stage untracked ${env} (secrets). Add it to .gitignore or stage files by name.` } : undefined
 }
 
+// Heredoc bodies and multi-line quoted strings are prose (commit messages, PR bodies), never commands.
+const prose = (command: string) =>
+  command.replace(/<<-?\s*['"]?(\w+)['"]?[^\n]*\n[\s\S]*?\n\s*\1\s*(\n|$)/g, '\n').replace(/"[^"]*\n[^"]*"|'[^']*\n[^']*'/g, '""')
+
 async function bashVerdict($: EngineInterface, command: string): Promise<Verdict | undefined> {
-  for (const segment of command.split(/&&|\|\||[;|\n]/)) {
+  for (const segment of prose(command).split(/&&|\|\||[;|\n]/)) {
     const call = gitCall(tokens(segment))
     const verdict = call ? await gitVerdict($, call, command) : undefined
     if (verdict) return verdict
@@ -192,10 +200,13 @@ async function bashVerdict($: EngineInterface, command: string): Promise<Verdict
   return undefined
 }
 
+// Per pipeline: `npm test && git status | head` pipes git, not the test.
 function hidesExit(command: string): boolean {
   if (/pipefail|PIPESTATUS/.test(command)) return false
-  const parts = command.split(/(?<!\|)\|(?![|&])/)
-  return parts.some((p, i) => i > 0 && PIPE_SINK.test(p) && parts.slice(0, i).some(q => CHECK.test(q)))
+  return prose(command).split(/&&|\|\||[;\n]/).some(pipeline => {
+    const parts = pipeline.split('|')
+    return parts.some((p, i) => i > 0 && PIPE_SINK.test(p) && parts.slice(0, i).some(q => CHECK.test(q)))
+  })
 }
 
 const blockKey = (tool: string, command?: string) => `${tool}:${(command ?? '').replace(CD_PREFIX, '').trim().split(/\s+/)[0]}`
@@ -203,7 +214,8 @@ const blockKey = (tool: string, command?: string) => `${tool}:${(command ?? '').
 // Per session (module state; a reload starts it over).
 const shown = new Set<string>() // deny-once keys already refused once
 const gated = new Set<string>() // block keys a permission check or the classifier denied (an ask a person answers is not counted)
-const blocks = new Map<string, number>()
+const blocks = new Map<string, { n: number; at: number }>()
+const BLOCK_WINDOW_MS = 10 * 60_000
 
 // register.tsx's catch-all tool.call hook, before next(e): `const guard = await guardCall($, e); if (guard) return guard`.
 export async function guardCall($: EngineInterface, e: ToolCallInput): Promise<{ deny: string } | undefined> {
@@ -217,7 +229,7 @@ export async function guardCall($: EngineInterface, e: ToolCallInput): Promise<{
     if (!verdict) return undefined
     const key = `${verdict.guard}|${JSON.stringify([e.tool, input.file_path, input.old_string, input.new_string, input.content, input.edits, input.command])}`
     const isRetry = verdict.isOnce === true && shown.has(key)
-    shown.add(key)
+    if (verdict.isOnce) shown.add(key)
     await modLog($, 'guards', { guard: verdict.guard, action: isRetry ? 'retry-allowed' : 'deny', tool: e.tool, isSubagent: e.agentId !== undefined })
     return isRetry ? undefined : { deny: verdict.deny }
   } catch (err) {
@@ -234,8 +246,10 @@ export async function guardResult($: EngineInterface, e: ToolCallInput, ran: Too
     const wasGated = gated.delete(key)
     // A refusal reaches hooks as `{ deny }` or as an errored result; `wasGated` says a check or the classifier refused it.
     if (wasGated && (ran.deny !== undefined || ran.isError === true)) {
-      const n = (blocks.get(key) ?? 0) + 1
-      blocks.set(key, n)
+      const now = await $.clock.now()
+      const prev = blocks.get(key)
+      const n = prev && now - prev.at < BLOCK_WINDOW_MS ? prev.n + 1 : 1
+      blocks.set(key, { n, at: now })
       if (n < 2) return ran
       await modLog($, 'guards', { guard: 'blocked-twice', action: 'note', key, count: n, isSubagent: e.agentId !== undefined })
       return ran.deny !== undefined ? { deny: `${ran.deny}\n\n${BLOCKED_NOTE}` } : { ...ran, context: [...(ran.context ?? []), BLOCKED_NOTE] }

@@ -40,8 +40,9 @@ function bottom(on: On, w: World) {
     w.runs?.push([...e.argv])
     const guarded = e.argv[0] === 'git' && ['check-ignore', 'status', 'rev-parse'].includes(e.argv[1] ?? '')
     if (w.isProcessBroken && guarded) throw new Error('spawn git ENOENT')
-    const out = (exitCode: number, stdout = '') => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    if (e.argv[1] === 'check-ignore') return out(w.isNotRepo ? 128 : w.ignored ? 0 : 1)
+    const out = (exitCode: number, stdout = '', stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
+    // Real git outside a repo: exit 128, "fatal: not a git repository (or any of the parent directories): .git".
+    if (e.argv[1] === 'check-ignore') return w.isNotRepo ? out(128, '', 'fatal: not a git repository (or any of the parent directories): .git') : out(w.ignored ? 0 : 1)
     if (e.argv[1] === 'status') return out(0, w.status ?? '')
     if (e.argv[1] === 'rev-parse' && e.argv.includes('--abbrev-ref')) return out(0, `${w.branch ?? 'feat/x'}\n`)
     if (e.argv[0] === 'git') return out(1)
@@ -172,4 +173,27 @@ test('a guard deny is not a permission block', async ($, on) => {
   await $.tool.call(bash('git add .env'))
   const again = await $.tool.call(bash('git add .env'))
   expect(again.deny).not.toContain('blocked twice')
+})
+
+test('commit messages and PR bodies that mention risky git are prose, not commands', async ($, on) => {
+  bottom(on, {})
+  const heredoc = `git commit -F - <<'EOF'\nfeat: guards\n\ngit push --force origin main is now denied\ngit commit --no-verify is denied too\nEOF`
+  expect((await $.tool.call(bash(heredoc))).deny).toBeUndefined()
+  const quoted = `gh pr create --title t --body "Blocks:\ngit add .env\ngit push -f origin main"`
+  expect((await $.tool.call(bash(quoted))).deny).toBeUndefined()
+  expect((await $.tool.call(bash('git commit --no-verify -m x'))).deny).toContain('--no-verify')
+})
+
+test('the pipe hint is per pipeline; assert in a comment is not an assertion', async ($, on) => {
+  bottom(on, {})
+  expect((await $.tool.call(bash('npm test && git status | head -5'))).context ?? []).toEqual([])
+  const old = '// we assert nothing here\nexpect(a).toBe(1)'
+  expect((await $.tool.call(edit('/home/adam/repo/a.test.ts', old, 'expect(a).toBe(1)'))).deny).toBeUndefined()
+})
+
+test('.envrc and .env.ts are not env files: a secret there is checked against git', async ($, on) => {
+  bottom(on, {})
+  expect((await $.tool.call(edit('/home/adam/repo/.envrc', 'x', `export KEY=${AWS}`))).deny).toContain('secret')
+  expect((await $.tool.call(edit('/home/adam/repo/.env.ts', 'x', `export const KEY = '${AWS}'`))).deny).toContain('secret')
+  expect((await $.tool.call(edit('/home/adam/repo/.env.production', 'x', `KEY=${AWS}`))).deny).toBeUndefined()
 })
