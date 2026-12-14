@@ -447,7 +447,7 @@ export const register: Register = on => {
       s.isUnverifiedClaim = false
       notes.push(`[verify] Your last answer read as done with ${s.edits} edits not yet checked. Run the repo's checks (/verify) and report real output before more claims.`)
     }
-    const fit = matchLibrary(s.library, e.text)[0]
+    const fit = isHuman ? matchLibrary(s.library, e.text)[0] : undefined // task notices and reminders are not requests
     if (fit && fit.score >= HINT_SCORE && !s.hinted.has(fit.entry.name)) {
       s.hinted.add(fit.entry.name)
       notes.push(
