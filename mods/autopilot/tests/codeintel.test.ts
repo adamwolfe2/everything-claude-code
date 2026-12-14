@@ -49,12 +49,15 @@ const edit = (file: string, old_string = 'a', new_string = 'b') => ({ tool: 'Edi
 const read = { tool: 'Read', file_path: `${ROOT}/x.md` } as never
 const ctx = (r: { context?: readonly string[] }) => (r.context ?? []).join('\n')
 
+// A noisy repo (> 15 errors) on the first run: only errors in edited files are reported.
+const NOISE = Array.from({ length: 16 }, (_, i) => `src/other.ts(${i + 1},1): error TS1005: ; expected.`).join('\n')
+
 test('typecheck: debounced 20s, reports errors in edited files once, on the next tool call', async ($, on) => {
   const clock = mock.clock(on)
   const w: World = {
     files: tsRepo(),
     runs: [],
-    tsc: () => ok('src/a.ts(3,7): error TS2322: Type string is not assignable to number.\nsrc/other.ts(1,1): error TS1005: ; expected.\n', 2),
+    tsc: () => ok(`src/a.ts(3,7): error TS2322: Type string is not assignable to number.\n${NOISE}\n`, 2),
   }
   bottom(on, w)
   await $.tool.call(edit('src/a.ts'))
@@ -65,7 +68,7 @@ test('typecheck: debounced 20s, reports errors in edited files once, on the next
   await clock.advance(5_000)
   expect(w.runs.filter(a => a.includes('tsc'))).toEqual([['npx', '--no-install', 'tsc', '--noEmit', '--pretty', 'false', '-p', ROOT]])
   const next = ctx(await $.tool.call(read))
-  expect(next).toContain('[typecheck] 1 errors in files you edited:')
+  expect(next).toContain('[typecheck] 1 errors after your edits')
   expect(next).toContain('src/a.ts:3: TS2322: Type string is not assignable to number.')
   expect(next).not.toContain('other.ts')
   expect(ctx(await $.tool.call(read))).not.toContain('[typecheck]')
@@ -174,4 +177,19 @@ test('scope: a spec listing fewer than 3 paths never hints', async ($, on) => {
   const w: World = { files: new Map([[`${ROOT}/.claude/specs/s.md`, 'Touch `src/a.ts` and `src/b.ts`.']]), specs: [{ name: 's.md', mtimeMs: DAY }], runs: [] }
   bottom(on, w)
   expect(ctx(await $.tool.call(edit('src/z.ts')))).toBe('')
+})
+
+test('typecheck: a caller broken by an edit is reported even though it was not edited', async ($, on) => {
+  const clock = mock.clock(on)
+  const w: World = { files: tsRepo(), runs: [], tsc: () => ok('') }
+  bottom(on, w)
+  await $.tool.call(edit('src/a.ts'))
+  await clock.advance(20_000)
+  expect(ctx(await $.tool.call(read))).toBe('')
+  w.tsc = () => ok('src/b.ts(2,22): error TS2554: Expected 3 arguments, but got 2.\n', 2)
+  await $.tool.call(edit('src/a.ts', 'c', 'd'))
+  await clock.advance(20_000)
+  const next = ctx(await $.tool.call(read))
+  expect(next).toContain('[typecheck] 1 errors')
+  expect(next).toContain('src/b.ts:2: TS2554')
 })

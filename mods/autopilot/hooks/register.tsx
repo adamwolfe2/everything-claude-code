@@ -29,7 +29,14 @@ const WINDOW_LABEL: Record<string, string> = { five_hour: '5h', seven_day: 'wk' 
 // Sessions over 200 turns held 56% of cache reads (12-13 digest); length, not width, is the cost.
 const SOFT_TURNS = 200
 const HARD_TURNS = 400
-const DONE_CLAIM = /\b(done|shipped|fixed|all set|works now|complete[d]?|ready to merge)\b/i
+// Affirmative completion only: "position: fixed" or "not done yet" must not trip it. Code is stripped first.
+const DONE_CLAIM = /\b(all done|(it|that|this|everything|now|is|are)('?s)? (done|fixed|complete|working)|works now|all set|shipped|ready to merge)\b/i
+const NOT_DONE = /\bnot (yet )?(done|fixed|complete|working|shipped)\b/i
+const CODE = /```[\s\S]*?```|`[^`\n]*`/g
+const isDoneText = (text: string) => {
+  const prose = text.replace(CODE, ' ')
+  return DONE_CLAIM.test(prose) && !NOT_DONE.test(prose)
+}
 // Task notifications, reminders and command echoes arrive as prompts; they are not Adam typing.
 const NOT_TYPED = /^\s*<(task-notification|system-reminder|command-|local-command|bash-|cross-session)/
 const SOFT_CTX = 400_000
@@ -249,9 +256,8 @@ async function autoScreenshot($: EngineInterface): Promise<string | undefined> {
   return `[screenshot] UI changed and checks pass. ${url} captured at ${path} (first 1440x900 viewport). Read that image and confirm the change looks right before saying done; if the change sits below the fold, take your own shot of it.`
 }
 
-// Runs from a timer, outside any hook, so the queued /clear is not refused.
-async function freshStart($: EngineInterface, handoff: Handoff) {
-  await $.command.run({ command: 'clear', args: '' })
+// Per-conversation counters: /next and a manual /clear both start them over.
+function resetCounters() {
   s.edits = 0
   s.editsAtReview = 0
   s.isUiTouched = false
@@ -263,6 +269,12 @@ async function freshStart($: EngineInterface, handoff: Handoff) {
   s.budgetNoted = 'ok'
   s.hasFailedCheck = false
   s.isMistakeNudged = false
+}
+
+// Runs from a timer, outside any hook, so the queued /clear is not refused.
+async function freshStart($: EngineInterface, handoff: Handoff) {
+  await $.command.run({ command: 'clear', args: '' })
+  resetCounters()
   await $.prompt.submit({ text: `Resume from the handoff at ${handoff.path}:\n\n${handoff.text}` })
 }
 
@@ -400,7 +412,7 @@ export const register: Register = on => {
     })
     await refresh($)
     return started
-  })
+  }).catch(($, e, next) => next(e))
 
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
@@ -411,12 +423,12 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'plugin' || e.command) return next(e)
-    s.awayLeft = 0
     const text = ` ${e.text.toLowerCase()} `
     const isCorrection = CORRECTION.test(e.text)
     // Adam types through the desktop app, which arrives as 'sdk' just like `claude -p`; `origin` lets readers split them.
     const isHuman =
       (e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk') && !NOT_TYPED.test(e.text)
+    if (isHuman) s.awayLeft = 0
     if (isHuman)
       await logEvent($, { type: 'autopilot.prompt', isCorrection, origin: e.origin.kind }).catch((err: unknown) => $.ui.log(`autopilot telemetry: ${String(err)}`, { to: 'debug' }))
     const notes: string[] = isCorrection && isHuman ? [CORRECTION_NOTE] : []
@@ -521,9 +533,10 @@ export const register: Register = on => {
   // Rules: Sonnet executes. A bare general-purpose dispatch would inherit the (costlier) session model;
   // named agents keep their own frontmatter model and an explicit model always wins.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
-    const input = e as unknown as { model?: string; subagent_type?: string }
+    const input = e as unknown as { model?: string; subagent_type?: string; name?: string; resume?: string; team_name?: string }
     const isGeneric = input.subagent_type === undefined || input.subagent_type === 'general-purpose'
-    if (input.model || !isGeneric) return next(e)
+    // A name/team means a teammate and resume continues an agent: both keep their model.
+    if (input.model || !isGeneric || input.name || input.resume || input.team_name) return next(e)
     await modLog($, 'agent.model-default', { model: 'sonnet' })
     return next({ ...e, model: 'sonnet' } as typeof e)
   }).catch(($, e, next) => next(e))
@@ -580,6 +593,7 @@ export const register: Register = on => {
           notes.push(MISTAKE_NOTE)
         }
         s.edits = 0
+        s.isUnverifiedClaim = false
         if (s.isUiTouched && !s.hasLooked) {
           // Logged, not thrown: the outer catch would re-run the Bash call.
           const note = await autoScreenshot($).catch((err: unknown) => {
@@ -613,12 +627,10 @@ export const register: Register = on => {
       s.pendingFresh = undefined
       return next(e)
     }
-    // A subagent's end fires here too; it must not count turns or spend/stop away mode.
-    if (e.agentId !== undefined) return next(e)
     s.turns += 1
     const ctx = await refresh($)
-    const isDoneClaim = s.edits > 0 && e.reason === 'answer' && DONE_CLAIM.test(e.answer)
-    if (isDoneClaim) s.isUnverifiedClaim = true
+    const isDoneClaim = s.edits > 0 && e.reason === 'answer' && isDoneText(e.answer)
+    s.isUnverifiedClaim = isDoneClaim
     if (ctx >= CTX_PUSH && s.toastedAt < CTX_PUSH) {
       s.toastedAt = ctx
       $.ui.toast(`Context ${ctx}%: /next writes a handoff and starts fresh`)
@@ -641,7 +653,13 @@ export const register: Register = on => {
     }
     const done = await next(e)
     return isDoneClaim ? { ...done, text: `[autopilot] ${s.edits} edits since the last passing check: not verified yet. /verify before trusting "done".` } : done
-  })
+  }).catch(($, e, next) => next(e))
+
+  // A manual /clear starts a new conversation; its counters must not carry over (session.start does not re-fire).
+  on('session.end', async ($, e, next) => {
+    if (e.reason === 'clear') resetCounters()
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   // Every slash command Adam types, for pruning: an unused command can be archived to /lib.
   on('command.run', async ($, e, next) => {

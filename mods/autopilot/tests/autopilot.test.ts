@@ -475,3 +475,37 @@ test('a bare general-purpose agent defaults to sonnet; explicit or named agents 
   const models = calls.filter(c => c.tool === 'Agent').map(c => c.model)
   expect(models).toEqual(['sonnet', 'opus', undefined])
 })
+
+test('no done flag for CSS "fixed", code, or "not done yet"', async ($, on) => {
+  const log = fresh()
+  bottom(on, log)
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.css', old_string: 'a', new_string: 'b' } as never)
+  for (const answer of ['Set `position: fixed` on the header.', 'Not done yet: tests next.', 'Added ```js\nstatus = "done"\n```'])
+    expect(String((await $.turn.complete({ ...ANSWER, answer } as never) as { text?: string }).text)).not.toContain('not verified yet')
+})
+
+test('a task notification during away mode does not stop it; a typed prompt does', async ($, on) => {
+  const log = fresh()
+  const submitted: string[] = []
+  bottom(on, { ...log, onText: t => submitted.push(t) })
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' } as never)
+  await $.prompt.submit({ text: '<task-notification>agent finished</task-notification>', wait: false, origin: { kind: 'sdk' } } as never)
+  const before = submitted.length
+  await $.turn.complete({ ...ANSWER, answer: 'still working' } as never)
+  expect(submitted.length).toBe(before + 1)
+  await $.prompt.submit({ text: 'stop, I am back', wait: false, origin: { kind: 'composer' } } as never)
+  const typed = submitted.length
+  await $.turn.complete({ ...ANSWER, answer: 'ok' } as never)
+  expect(submitted.length).toBe(typed)
+})
+
+test('teammates and resumed agents keep their model', async ($, on) => {
+  const calls: Record<string, unknown>[] = []
+  bottom(on, { ...fresh(), calls })
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', name: 'reviewer' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', resume: 'abc' } as never)
+  expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual([undefined, undefined])
+})

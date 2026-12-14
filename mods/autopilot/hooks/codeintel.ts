@@ -17,12 +17,16 @@ const TEST_FILE =/(^|\/)(tests?|__tests__)\/|[._](test|spec)\.\w+$/
 const SPEC_MAX_AGE_MS = 2 * 24 * 60 * 60_000
 const SPEC_PATH = /`([\w@.\-/[\]()]+)`/g
 
+// macOS: /tmp and /var are /private/tmp and /private/var, and git reports the /private form.
+const norm = (p: string) => p.replace(/^\/private(?=\/(tmp|var)\/)/, '')
+
 // Module state: a hot reload starts it over, which only costs one repeated note.
 const roots = new Map<string, string | null>()
 const edited = new Set<string>()
 const timers = new Map<string, Timer>()
 const running = new Set<string>()
 const ready = new Map<string, string>()
+const baseline = new Map<string, Set<string>>()
 const notedSymbols = new Set<string>()
 const notedScope = new Set<string>()
 let spec: { path: string; mtimeMs: number; paths: string[] } | undefined
@@ -31,7 +35,7 @@ async function repoRoot($: EngineInterface, file: string): Promise<string | null
   const dir = file.slice(0, file.lastIndexOf('/')) || '/'
   if (roots.has(dir)) return roots.get(dir) ?? null
   const run = await $.process.run(['git', '-C', dir, 'rev-parse', '--show-toplevel'], { timeoutMs: 5_000 })
-  const root = run.exitCode === 0 ? run.stdout.trim() || null : null
+  const root = run.exitCode === 0 ? norm(run.stdout.trim()) || null : null
   roots.set(dir, root)
   return root
 }
@@ -68,13 +72,20 @@ async function typecheck($: EngineInterface, root: string) {
       cwd: root,
       timeoutMs: TSC_TIMEOUT_MS,
     })
-    const errors = run.stdout
+    // Errors in edited files, plus any error new since the last run: a changed signature breaks its
+    // callers, which were not edited. The first run has no baseline: a near-clean repo (<= 15 errors)
+    // reports them all, a noisy one only edited files.
+    const all = run.stdout
       .split('\n')
       .map(line => TSC_LINE.exec(line.trim()))
-      .filter((m): m is RegExpExecArray => m !== null && edited.has(m[1]!.startsWith('/') ? m[1]! : `${root}/${m[1]}`))
-      .map(m => `${m[1]}:${m[2]}: ${m[3]}`)
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map(m => ({ file: norm(m[1]!.startsWith('/') ? m[1]! : `${root}/${m[1]}`), text: `${m[1]}:${m[2]}: ${m[3]}` }))
+    const before = baseline.get(root)
+    baseline.set(root, new Set(all.map(x => x.text)))
+    const isNew = (t: string) => (before === undefined ? all.length <= 15 : !before.has(t))
+    const errors = all.filter(x => edited.has(x.file) || isNew(x.text)).map(x => x.text)
     ready.delete(root)
-    if (errors.length > 0) ready.set(root, [`[typecheck] ${errors.length} errors in files you edited:`, ...errors.slice(0, 10)].join('\n'))
+    if (errors.length > 0) ready.set(root, [`[typecheck] ${errors.length} errors after your edits (edited files + new since last run):`, ...errors.slice(0, 10)].join('\n'))
     await modLog($, 'codeintel.typecheck', { root, exitCode: run.exitCode, errors: errors.length, ms: (await $.clock.now()) - started })
   } catch (err) {
     $.ui.log(`autopilot codeintel typecheck: ${String(err)}`, { to: 'debug' })
@@ -94,7 +105,7 @@ async function callers($: EngineInterface, root: string, file: string, before: s
     if (!name || CONVENTION_NAME.test(name) || after.includes(line) || notedSymbols.has(key)) continue
     notedSymbols.add(key)
     const run = await $.process.run(['git', '-C', root, 'grep', '-l', '-w', '-e', name, '--'], { timeoutMs: 3_000 })
-    const used = run.stdout.split('\n').filter(p => p && `${root}/${p}` !== file)
+    const used = run.stdout.split('\n').filter(p => p && norm(file) !== `${root}/${p}`)
     if (used.length === 0) continue
     const shown = used.slice(0, 15).join(', ') + (used.length > 15 ? ', …' : '')
     notes.push(`[callers] ${name} is used in ${used.length} files: ${shown} — update or check each caller (root-cause rule).`)
@@ -139,7 +150,7 @@ async function editNotes($: EngineInterface, e: Record<string, unknown>): Promis
   const root = await repoRoot($, file)
   if (!root) return []
   if (TS_FILE.test(file)) {
-    edited.add(file)
+    edited.add(norm(file))
     await scheduleTypecheck($, root)
   }
   const notes =
