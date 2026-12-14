@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 const ROUTES = JSON.stringify({ routes: [{ id: 'ship', patterns: ['ship it'], tool: '/cap' }] })
 
-function bottom(on: On, log: { registered: string[]; tools: string[]; writes: string[]; contexts: string[][]; root?: string; onText?: (text: string) => void; runs?: string[][]; files?: Map<string, string>; session?: string; dirs?: Record<string, { name: string; kind: string; isLink?: boolean }[]>; noBrowser?: boolean }) {
+function bottom(on: On, log: { registered: string[]; tools: string[]; writes: string[]; contexts: string[][]; root?: string; onText?: (text: string) => void; runs?: string[][]; files?: Map<string, string>; session?: string; dirs?: Record<string, { name: string; kind: string; isLink?: boolean }[]>; noBrowser?: boolean; statuses?: string[]; rateLimits?: { kind: string; percentUsed: number }[]; calls?: Record<string, unknown>[] }) {
   on('env.get', () => ({ value: '/home/adam' }))
   on('fs.read', (_$, e) => ({ value: log.files?.get(e.path) ?? (e.path.endsWith('AGENTS.md') ? 'Rule: VP leads go to Close.' : ROUTES) }))
   on('fs.write', (_$, e) => {
@@ -45,7 +45,7 @@ function bottom(on: On, log: { registered: string[]; tools: string[]; writes: st
     log.tools.push(e.name)
     return { value: { tool: `mcp__autopilot__${e.name}` } }
   })
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, percent: 20 }, rateLimits: [] } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, percent: 20 }, rateLimits: log.rateLimits ?? [] } }))
   on('session.id', () => ({ value: log.session ?? 'me-session' }))
   on('session.root', () => ({ value: log.root ?? '/home/adam/repo' }))
   on('fs.list', (_$, e) => ({ value: (log.dirs?.[e.path] as never) ?? [
@@ -67,10 +67,10 @@ function bottom(on: On, log: { registered: string[]; tools: string[]; writes: st
   })
   on('prompt.compose', () => ({ sections: [{ id: 'core', text: 'core', scope: 'shared' }] }))
   // A Bash command carrying `#fail` fails, as a red check does live.
-  on('tool.call', (_$, e) => ({ result: 'ok', ...('command' in e && String(e.command).includes('#fail') ? { isError: true } : {}) }))
+  on('tool.call', (_$, e) => (log.calls?.push({ ...e }), { result: 'ok', ...('command' in e && String(e.command).includes('#fail') ? { isError: true } : {}) }))
   on('turn.complete', () => ({ text: '' }))
   on('ui.render', () => ({ type: 'Box' }))
-  on('ui.status', () => ({ value: undefined }))
+  on('ui.status', (_$, e) => (log.statuses?.push(String((e as { text?: unknown }).text ?? JSON.stringify(e))), { value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
 }
 
@@ -415,4 +415,63 @@ test('a screenshot that fails for a missing browser tells Claude how to fix it',
   expect(ran.context?.join(' ') ?? '').toContain('npx playwright install chromium')
   const again = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
   expect(again.context?.join(' ') ?? '').toContain('[screenshot]')
+})
+
+const ANSWER = { durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' }
+const fresh = () => ({ registered: [] as string[], tools: [] as string[], writes: [] as string[], contexts: [] as string[][] })
+
+test('status line shows the account and usage windows, never dollars', async ($, on) => {
+  const statuses: string[] = []
+  bottom(on, { ...fresh(), statuses, rateLimits: [{ kind: 'five_hour', percentUsed: 12.4 }, { kind: 'seven_day', percentUsed: 40 }] })
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.turn.complete({ ...ANSWER, answer: 'hi' } as never)
+  expect(statuses.at(-1)).toContain('personal 5h 12% wk 40%')
+  expect(statuses.at(-1)).not.toContain('$')
+})
+
+test('200 turns trip the context budget once; subagent ends do not count', async ($, on) => {
+  const log = fresh()
+  bottom(on, log)
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  for (let i = 0; i < 300; i++) await $.turn.complete({ ...ANSWER, answer: 'x', agentId: 'a1' } as never)
+  await $.prompt.submit({ text: 'next thing', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ') ?? '').not.toContain('Context budget')
+  for (let i = 0; i < 200; i++) await $.turn.complete({ ...ANSWER, answer: 'x' } as never)
+  await $.prompt.submit({ text: 'next thing', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ')).toContain('Context budget')
+  await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ') ?? '').not.toContain('Context budget')
+})
+
+test('"done" with unverified edits is flagged under the answer and on the next prompt', async ($, on) => {
+  const log = fresh()
+  bottom(on, log)
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
+  const shown = await $.turn.complete({ ...ANSWER, answer: 'All done, shipped.' } as never)
+  expect(String((shown as { text?: string }).text)).toContain('not verified yet')
+  await $.prompt.submit({ text: 'great', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ')).toContain('[verify]')
+  await $.prompt.submit({ text: 'ok', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ') ?? '').not.toContain('[verify]')
+})
+
+test('task notifications are not routed or read as corrections', async ($, on) => {
+  const log = fresh()
+  bottom(on, log)
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.prompt.submit({ text: '<task-notification>no, wrong: ship it</task-notification>', wait: false, origin: { kind: 'composer' } } as never)
+  expect(log.contexts.at(-1)?.join(' ') ?? '').not.toContain('[router]')
+  expect(log.contexts.at(-1)?.join(' ') ?? '').not.toContain('Adam is correcting you')
+})
+
+test('a bare general-purpose agent defaults to sonnet; explicit or named agents are untouched', async ($, on) => {
+  const calls: Record<string, unknown>[] = []
+  bottom(on, { ...fresh(), calls })
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', model: 'opus' } as never)
+  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', subagent_type: 'code-reviewer' } as never)
+  const models = calls.filter(c => c.tool === 'Agent').map(c => c.model)
+  expect(models).toEqual(['sonnet', 'opus', undefined])
 })

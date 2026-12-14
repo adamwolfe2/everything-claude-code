@@ -6,6 +6,7 @@ import type { Chip } from '../types'
 import { registerHq, registerHqCommand } from './hq'
 import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
+import { modLog } from './modlog'
 
 const chips = atom({ plugin: 'autopilot', key: 'chips' } as const, [])
 
@@ -24,6 +25,13 @@ const MISTAKE_NOTE =
 const READ_DENY_CHARS = 40_000
 const READ_WARN_CHARS = 24_000
 const NOT_TEXT = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico|pdf)$/i
+const WINDOW_LABEL: Record<string, string> = { five_hour: '5h', seven_day: 'wk' }
+// Sessions over 200 turns held 56% of cache reads (12-13 digest); length, not width, is the cost.
+const SOFT_TURNS = 200
+const HARD_TURNS = 400
+const DONE_CLAIM = /\b(done|shipped|fixed|all set|works now|complete[d]?|ready to merge)\b/i
+// Task notifications, reminders and command echoes arrive as prompts; they are not Adam typing.
+const NOT_TYPED = /^\s*<(task-notification|system-reminder|command-|local-command|bash-|cross-session)/
 const SOFT_CTX = 400_000
 const HARD_CTX = 600_000
 // 12-13 digest: worst week session 286M, 5 sessions >100M. Old 300M/600M never fired.
@@ -128,6 +136,9 @@ const s = {
   routerChips: [] as Chip[],
   queueChips: [] as Chip[],
   home: '',
+  account: '',
+  turns: 0,
+  isUnverifiedClaim: false,
   pendingFresh: undefined as Handoff | undefined,
   projects: [] as string[],
   loadedProjects: new Set<string>(),
@@ -143,22 +154,28 @@ const s = {
   hinted: new Set<string>(),
 }
 
+// ~/.claude-aims -> AIMS, ~/.claude-ma -> MA, plain ~/.claude -> personal.
+function accountName(configDir: string): string {
+  const suffix = /\.claude-([a-z]+)\/?$/.exec(configDir)?.[1]
+  return suffix ? suffix.toUpperCase() : 'personal'
+}
+
 async function refresh($: EngineInterface) {
-  const { context, cost, rateLimits } = await $.session.usage()
+  const { context, rateLimits } = await $.session.usage()
   const ctx = Math.round(context.percent ?? 0)
   const tokens = context.tokens ?? 0
   s.budget =
-    tokens >= HARD_CTX || s.cacheReads >= HARD_READS
+    tokens >= HARD_CTX || s.cacheReads >= HARD_READS || s.turns >= HARD_TURNS
       ? 'hard'
-      : tokens >= SOFT_CTX || s.cacheReads >= SOFT_READS
+      : tokens >= SOFT_CTX || s.cacheReads >= SOFT_READS || s.turns >= SOFT_TURNS
         ? 'soft'
         : 'ok'
-  const limit = [...rateLimits].sort((a, b) => b.percentUsed - a.percentUsed)[0]
+  // Subscription, not API dollars: which account, and how much of each window is used.
+  const windows = rateLimits.map(l => `${WINDOW_LABEL[l.kind] ?? l.kind} ${Math.round(l.percentUsed)}%`).join(' ')
   const parts = [
     s.project || undefined,
     `ctx ${ctx}%`,
-    cost ? `$${cost.usd.toFixed(2)}` : undefined,
-    limit ? `${limit.kind} ${Math.round(limit.percentUsed)}%` : undefined,
+    [s.account, windows].filter(Boolean).join(' ') || undefined,
     s.edits > 0 ? `${s.edits} unverified` : 'verified',
     s.awayLeft > 0 ? `away ${s.awayLeft}` : undefined,
     s.queueChips.length > 0 ? `${s.queueChips.length} queued` : undefined,
@@ -310,6 +327,8 @@ async function freshStart($: EngineInterface, handoff: Handoff) {
   s.isUiTouched = false
   s.toastedAt = 0
   s.cacheReads = 0
+  s.turns = 0
+  s.isUnverifiedClaim = false
   s.budget = 'ok'
   s.budgetNoted = 'ok'
   s.hasFailedCheck = false
@@ -393,6 +412,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     s.home = (await $.env.get('HOME')) ?? ''
+    s.account = accountName((await $.env.get('CLAUDE_CONFIG_DIR')) ?? '')
     try {
       s.routes = JSON.parse(await $.fs.read(`${s.home}/everything-claude-code/routing.json`)).routes
     } catch (err) {
@@ -465,10 +485,15 @@ export const register: Register = on => {
     const text = ` ${e.text.toLowerCase()} `
     const isCorrection = CORRECTION.test(e.text)
     // Adam types through the desktop app, which arrives as 'sdk' just like `claude -p`; `origin` lets readers split them.
-    const isHuman = e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk'
+    const isHuman =
+      (e.origin.kind === 'composer' || e.origin.kind === 'bridge' || e.origin.kind === 'sdk') && !NOT_TYPED.test(e.text)
     if (isHuman)
       await logEvent($, { type: 'autopilot.prompt', isCorrection, origin: e.origin.kind }).catch((err: unknown) => $.ui.log(`autopilot telemetry: ${String(err)}`, { to: 'debug' }))
-    const notes: string[] = isCorrection ? [CORRECTION_NOTE] : []
+    const notes: string[] = isCorrection && isHuman ? [CORRECTION_NOTE] : []
+    if (s.isUnverifiedClaim && s.edits > 0) {
+      s.isUnverifiedClaim = false
+      notes.push(`[verify] Your last answer read as done with ${s.edits} edits not yet checked. Run the repo's checks (/verify) and report real output before more claims.`)
+    }
     const fit = matchLibrary(s.library, e.text)[0]
     if (fit && fit.score >= HINT_SCORE && !s.hinted.has(fit.entry.name)) {
       s.hinted.add(fit.entry.name)
@@ -562,6 +587,16 @@ export const register: Register = on => {
     }
   }).catch(($, e, next) => ({ result: `autopilot wait failed: ${String(next.error)}` }))
 
+  // Rules: Sonnet executes. A bare general-purpose dispatch would inherit the (costlier) session model;
+  // named agents keep their own frontmatter model and an explicit model always wins.
+  on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
+    const input = e as unknown as { model?: string; subagent_type?: string }
+    const isGeneric = input.subagent_type === undefined || input.subagent_type === 'general-purpose'
+    if (input.model || !isGeneric) return next(e)
+    await modLog($, 'agent.model-default', { model: 'sonnet' })
+    return next({ ...e, model: 'sonnet' } as typeof e)
+  }).catch(($, e, next) => next(e))
+
   on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
     const clash = e.agentId === undefined ? await checkoutClash($, e.file_path) : undefined
     return clash ? { deny: clash } : next(e)
@@ -647,7 +682,12 @@ export const register: Register = on => {
       s.pendingFresh = undefined
       return next(e)
     }
+    // A subagent's end fires here too; it must not count turns or spend/stop away mode.
+    if (e.agentId !== undefined) return next(e)
+    s.turns += 1
     const ctx = await refresh($)
+    const isDoneClaim = s.edits > 0 && e.reason === 'answer' && DONE_CLAIM.test(e.answer)
+    if (isDoneClaim) s.isUnverifiedClaim = true
     if (ctx >= CTX_PUSH && s.toastedAt < CTX_PUSH) {
       s.toastedAt = ctx
       $.ui.toast(`Context ${ctx}%: /next writes a handoff and starts fresh`)
@@ -668,7 +708,8 @@ export const register: Register = on => {
         void $.prompt.submit({ text: AWAY_NEXT })
       }
     }
-    return next(e)
+    const done = await next(e)
+    return isDoneClaim ? { ...done, text: `[autopilot] ${s.edits} edits since the last passing check: not verified yet. /verify before trusting "done".` } : done
   })
 
   // Every slash command Adam types, for pruning: an unused command can be archived to /lib.
