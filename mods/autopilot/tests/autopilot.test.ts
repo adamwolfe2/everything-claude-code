@@ -78,7 +78,7 @@ test('registers commands and the run tool; suggests /cap and /verify; a passing 
   const log = { registered: [] as string[], tools: [] as string[], writes: [] as string[], contexts: [] as string[][] }
   bottom(on, log)
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  expect(log.registered).toEqual(['next', 'away', 'left', 'codex', 'audit', 'site', 'lib', 'hq'])
+  expect(log.registered).toEqual(['next', 'away', 'left', 'codex', 'audit', 'site', 'lib', 'spec', 'notify', 'hq'])
   expect(log.tools).toEqual(['run', 'wait'])
 
   await $.prompt.submit({ text: 'looks good, ship it', wait: false, origin: { kind: 'composer' } } as never)

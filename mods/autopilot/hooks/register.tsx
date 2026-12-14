@@ -9,6 +9,8 @@ import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
 import { codeintelPending, withCodeintel } from './codeintel'
 import { guardCall, guardResult, registerGuards } from './guards'
 import { modLog } from './modlog'
+import { NOTIFY_COMMAND, notifyAwayEnd, notifyWait, registerNotify } from './notify'
+import { registerSpec, SPEC_COMMAND } from './spec'
 import { shrinkRead, trimResult } from './trim'
 import { AUDIT, AWAY_NEXT, AWAY_START, CATALOG, CORRECTION_NOTE, HANDOFF, LEFT, MISTAKE_NOTE, SITE } from './prompts'
 
@@ -353,6 +355,8 @@ async function codexReview($: EngineInterface, focus: string) {
 export const register: Register = on => {
   registerHq(on)
   registerGuards(on)
+  registerSpec(on)
+  registerNotify(on)
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -371,6 +375,8 @@ export const register: Register = on => {
       ['audit', 'Call notes to audit, plan and SOW doc, plus a CRM record you confirm'],
       ['site', 'Client site from the partner-page template, built locally; deploy on your say'],
       ['lib', 'Archived skills: list them, or load one for this session (/lib <what you need>)'],
+      SPEC_COMMAND,
+      NOTIFY_COMMAND,
     ] as const
     s.library = await loadLibrary($, s.home).catch((err: unknown) => {
       $.ui.log(`autopilot library: ${String(err)}`, { to: 'debug' })
@@ -525,6 +531,7 @@ export const register: Register = on => {
       // The overloaded $.tool.call trips TS2589 (TS 5.9 and 7); one loose call avoids it.
       const ran = await ($.tool as unknown as { call: (input: typeof call) => Promise<ToolCallResult> }).call(call)
       const text = ran.deny ?? ran.text ?? String(ran.result ?? '')
+      if (s.awayLeft > 0) await notifyWait($, input.label, text)
       void $.ui.notify(text.split('\n')[0] || `${input.label}: done`, { title: 'autopilot wait' })
       return { result: text }
     } finally {
@@ -648,11 +655,13 @@ export const register: Register = on => {
       const isDone = e.isAborted || e.reason !== 'answer' || e.answer.includes('AWAY-DONE')
       if (isDone) {
         s.awayLeft = 0
+        await notifyAwayEnd($, e.answer, e.answer.includes('AWAY-DONE') ? 'finished' : 'stopped')
         void $.ui.notify(e.answer.includes('AWAY-DONE') ? 'Away run finished' : 'Away run stopped', {
           title: 'autopilot',
         })
       } else {
         s.awayLeft -= 1
+        if (s.awayLeft === 0) await notifyAwayEnd($, e.answer, 'hit its 15-turn limit')
         void $.prompt.submit({ text: AWAY_NEXT })
       }
     }

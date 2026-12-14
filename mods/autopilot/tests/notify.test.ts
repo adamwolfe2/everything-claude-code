@@ -42,7 +42,7 @@ test('away mode DMs a finished wait and the end of the run', async ($, on) => {
   await $.tool.call({ tool: 'mcp__autopilot__run', action: 'away', goal: 'ship it' } as never)
   await $.tool.call({ tool: 'mcp__autopilot__wait', check: 'true', label: 'vercel deploy' } as never)
   await $.turn.complete({ answer: 'AWAY-DONE shipped the footer fix', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as never)
-  expect(dms(runs)).toEqual(['vercel deploy: ready', 'Away run finished in acme: AWAY-DONE shipped the footer fix'])
+  expect(dms(runs)).toEqual(['vercel deploy: ready', 'Away run finished in acme. Open the session in Paseo for the summary.'])
 })
 
 test('a wait outside away mode sends nothing', async ($, on) => {

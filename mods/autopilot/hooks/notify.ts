@@ -31,11 +31,15 @@ export async function notifyAdam($: EngineInterface, text: string): Promise<bool
   }
 }
 
-/** Away mode ended: which repo, how, and the start of the final answer. */
-export async function notifyAwayEnd($: EngineInterface, answer: string, how = 'finished'): Promise<boolean> {
+// The DM is relayed by a model holding a Slack send tool, so it carries no free-form model text
+// (an answer quoting a web page could otherwise steer where it is sent). Short labels only.
+const label = (text: string) => text.replace(/[^\w .:/-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+
+/** Away mode ended: which repo and how. The answer itself stays in the session (open it from Paseo). */
+export async function notifyAwayEnd($: EngineInterface, _answer: string, how = 'finished'): Promise<boolean> {
   try {
-    const repo = (await $.session.root()).split('/').filter(Boolean).at(-1) ?? 'a repo'
-    return await notifyAdam($, `Away run ${how} in ${repo}: ${answer.trim().slice(0, 300)}`)
+    const repo = label((await $.session.root()).split('/').filter(Boolean).at(-1) ?? 'a repo')
+    return await notifyAdam($, `Away run ${label(how)} in ${repo}. Open the session in Paseo for the summary.`)
   } catch (err) {
     $.ui.log(`autopilot notify: ${String(err)}`, { to: 'debug' })
     return false
@@ -43,8 +47,8 @@ export async function notifyAwayEnd($: EngineInterface, answer: string, how = 'f
 }
 
 /** A wait finished while away: the wait tool's text starts READY or TIMEOUT. */
-export function notifyWait($: EngineInterface, label: string, text: string): Promise<boolean> {
-  return notifyAdam($, `${label}: ${text.startsWith('READY') ? 'ready' : 'timed out'}`)
+export function notifyWait($: EngineInterface, name: string, text: string): Promise<boolean> {
+  return notifyAdam($, `${label(name)}: ${text.startsWith('READY') ? 'ready' : 'timed out'}`)
 }
 
 /** For register.tsx's `commands` list (registered in its session.start, as /hq is). */
