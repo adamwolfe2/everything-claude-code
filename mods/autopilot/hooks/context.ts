@@ -141,7 +141,7 @@ export async function repeatRead($: EngineInterface, e: ToolInput): Promise<stri
     const { kind, size, mtimeMs } = await $.fs.stat(path)
     if (kind !== 'file' || size !== seen.size || mtimeMs !== seen.mtimeMs) return undefined
     s.reads.set(path, { ...seen, isGuarded: true })
-    await modLog($, 'reread-guard', { chars: seen.chars })
+    await modLog($, 'reread-guard', { saved_chars: seen.chars })
     const ago = s.turn - seen.turn
     const when = ago === 0 ? 'earlier this turn' : `${ago} turn${ago === 1 ? '' : 's'} ago`
     return `[autopilot] ${path} unchanged since you read it ${when}; content is above in context. (If it is not, Read again and it goes through.)`
