@@ -343,7 +343,7 @@ Keep only genuinely different workflows standalone:
   before implementation.
 - Use `safe-feature-slice` for one narrow fix or hardening task on a risky
   surface once the finding is clear.
-- Use `feature-orchestrator` when the required fixes are already clear but span
+- Use `safe-feature-slice` when the required fixes are already clear but span
   multiple slices, files, or waves and should run as a tracked dependency graph
   with parallel workers.
 - Use `cap` when the user asks to verify, commit, push, deploy, or finish the
@@ -421,7 +421,7 @@ alternative with a one-line tradeoff, and never list more than two alternatives:
 - `Use issue-fix-strategy to triage these findings` when there are multiple
   findings with mixed priorities and the fix order or routing needs an
   executive call before implementation.
-- `Use feature-orchestrator to deliver [scope]` when the required fixes are
+- `Use safe-feature-slice to deliver [scope]` when the required fixes are
   already clear but span multiple slices and deserve a tracked dependency graph
   with parallel workers.
 - `Use launch-critical-sweep` when the real decision is go-live safety.

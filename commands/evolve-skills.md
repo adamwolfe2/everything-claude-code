@@ -7,7 +7,7 @@ description: The autoresearch-pattern keystone. Metric-gated git-backed mutation
 
 Inspired by Karpathy's autoresearch pattern: **git is the memory, the metric is the judge, the human writes the eval criteria, and the agent doesn't ask permission.**
 
-This is the keystone that closes the LEARN loop. Without it, /digest, /learn, /prune, /evolve all produce suggestions that go nowhere. With it, suggestions become measured experiments that auto-promote on win.
+This is the keystone that closes the LEARN loop. Without it, /digest and /log-mistake produce suggestions that go nowhere. With it, suggestions become measured experiments that auto-promote on win.
 
 ## Pipeline (autoresearch pattern)
 
@@ -30,7 +30,7 @@ candidate ──► mutate (branch) ──► run eval set ──► gate
 ## Arguments
 
 `$ARGUMENTS`:
-- `--from queue` (default) — read the next candidate from `~/.claude/research-queue.md` (populated by /digest, /learn, /prune)
+- `--from queue` (default) — read the next candidate from `~/.claude/research-queue.md` (populated by /digest and /log-mistake)
 - `--from "<description>"` — propose a specific mutation
 - `--budget 10min` — max wall-clock per iteration
 - `--iterations 1` (default), or `5` to chain
@@ -160,8 +160,8 @@ Knowledge logged: 2026-06-01-drizzle-staging-promoted.md
 ## Tie-in to other commands
 
 - `/digest --apply` queues PROMOTE candidates into `research-queue.md` → `/evolve-skills` runs them
-- `/learn` extracts patterns → recurring ones (3+ sessions) get queued
-- `/prune` flags 0-trigger skills → they go through `/evolve-skills` as ARCHIVE candidates (eval gate confirms removal doesn't hurt scores)
+- `/log-mistake` rows → recurring classes (3+ rows) get queued
+- `/digest` flags 0-trigger skills → they go through `/evolve-skills` as ARCHIVE candidates (eval gate confirms removal doesn't hurt scores)
 - `/health` reports if eval set is stale (no run in 7 days)
 
 ## What this replaces

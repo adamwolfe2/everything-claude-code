@@ -90,14 +90,14 @@ End every response with `Next Suggested Step`. Recommend exactly one route.
 When another route is genuinely defensible, list it under `Also viable` with a
 one-line tradeoff. Never list more than two alternatives.
 
-Route to `feature-graph-plan` when:
+Route to `/plan` when:
 
 - the issues are clear enough to become dependency-graph nodes
 - priorities and risk surfaces are understood
 - no unresolved product or safety decision blocks planning
 - the work spans multiple slices, files, or fix waves
 
-`feature-graph-plan` is the planning stage of `feature-orchestrator`; execution
+`/plan` is the planning stage of `safe-feature-slice`; execution
 continues there under one canonical `progress.md`.
 
 Route to `safe-feature-slice` when:
@@ -108,12 +108,12 @@ Route to `safe-feature-slice` when:
 - a full dependency graph would be overhead, but implementing directly would
   skip needed invariant protection
 
-Route to `feature-intake-grill` when:
+Route to `brainstorming` when:
 
 - a missing decision could materially change scope, risk, data, permissions, money, migration direction, state transitions, external contracts, live-data handling, or user-visible behaviour
 - the issue set is important but unsafe to graph without one or more user decisions
 
-Route to `grill-me` only when:
+Route to `brainstorming` only when:
 
 - the user explicitly asks to be grilled
 - the user wants a heavy plan/design stress test rather than normal decision intake
@@ -172,7 +172,7 @@ Proof required:
 [Tests, typecheck, browser smoke, migration proof, deploy proof, provider proof, manual verification, or other evidence.]
 
 Suggested routing:
-[`feature-graph-plan`, `feature-intake-grill`, `safe-feature-slice`, `Implement directly`, or `Stay in discussion`, with reason.]
+[`/plan`, `brainstorming`, `safe-feature-slice`, `Implement directly`, or `Stay in discussion`, with reason.]
 
 ## Recommended Fix Order
 
@@ -191,7 +191,7 @@ Wave 3:
 
 ## Next Suggested Step
 
-Recommended: [proceed to `feature-graph-plan` (execution continues under `feature-orchestrator`), run `feature-intake-grill`, use `safe-feature-slice`, use `grill-me`, implement directly, or stay in discussion]
+Recommended: [proceed to `/plan` (execution continues under `safe-feature-slice`), run `brainstorming`, use `safe-feature-slice`, use `brainstorming`, implement directly, or stay in discussion]
 
 Reason:
 [Why this route is the right next move.]
@@ -206,7 +206,7 @@ Also viable:
 - More than 10 issues: keep the full template for P0 and P1 issues only. Summarize P2 and P3 issues in one compact table — `ID | Priority | Issue | Fix direction | Routing` — and expand a P2/P3 issue to the full template only when its fix is risky, counterintuitive, or decision-blocked.
 - Compacting never deletes triage judgement: every priority still needs a reason, and a compacted issue that routes onward keeps its ID so regression protections and proof requirements can be derived at planning time.
 
-Issue IDs are the traceability handle for the rest of the flow. When routing to `feature-graph-plan`, every accepted issue ID must map to at least one graph node.
+Issue IDs are the traceability handle for the rest of the flow. When routing to `/plan`, every accepted issue ID must map to at least one graph node.
 
 ## Rules
 

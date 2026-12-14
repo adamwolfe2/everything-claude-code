@@ -59,7 +59,7 @@ Failures (3):
   - command.fail on cursive [tsc errors]
   - ship.fail on aims [Vercel build timeout]
 
-Skills triggered 0x (candidates for /prune):
+Skills triggered 0x (deletion candidates):
   - clickhouse-io, prompt-injection, ...
 ```
 

@@ -47,7 +47,7 @@ For each command:
 - WEEKLY: 1-4 uses → keep
 - UNUSED: 0 uses in 30+ days → archive candidate
 
-For each extracted pattern in continuous-learning:
+For each recurring pattern in mistakes.jsonl and session notes:
 - RECURRING: same pattern in 3+ sessions → PROMOTE to skill or rule
 - ONE-OFF: single session → keep as note
 - INVALIDATED: contradicted by later sessions → PRUNE
@@ -122,7 +122,7 @@ PROMOTE (recurring patterns ready to become skills/rules)
 
 PRUNE (low signal)
   - skills/eval-harness — 0 triggers in 30 days
-  - commands/multi-execute — 0 uses in 30 days
+  - commands/fleet — 0 uses in 30 days
   → Archive both with --apply
 
 REWRITE (skills with description-trigger drift)

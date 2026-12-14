@@ -26,7 +26,7 @@ The skill creates or updates a thin-slice plan for broad work, identifies invari
 
 ## Not For
 
-Use `feature-orchestrator` for whole-feature dependency-graph execution with canonical progress and worker waves. Use `thin-slice-plan` when you explicitly want planning only.
+For a whole feature, run `/plan` first to split it into slices. Use `/plan` alone when you want planning only.
 
 ## Install
 

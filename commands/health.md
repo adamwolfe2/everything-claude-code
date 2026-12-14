@@ -88,7 +88,7 @@ Memory
 Issues:
   - CodeRabbit not authenticated
   - Stripe MCP unreachable
-  - <n> commands haven't fired in 30 days: /caveman-stats, /prune
+  - <n> commands haven't fired in 30 days: /fleet, /overnight
 
 Recommendations:
   - Run `coderabbit auth login`

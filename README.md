@@ -36,28 +36,25 @@ everything-claude-code/
 
 | Agent | Role |
 |---|---|
-| ceo | Strategic orchestrator. Multi-step objectives. Delegates to others. |
 | planner | Implementation planning, risk assessment, slice decomposition |
 | architect | System design, scalability, tech decisions |
 | tdd-guide | RED/GREEN/REFACTOR, 80%+ coverage enforcement |
 | code-reviewer | Quality, maintainability, simplicity |
 | security-reviewer | Auth, payment, PII, OWASP, RLS audits |
 | build-error-resolver | Minimal-diff fixes for TS/build errors |
-| e2e-runner | Playwright test generation + execution |
 | refactor-cleaner | Dead code, dependency cleanup, knip/ts-prune |
-| doc-updater | README + docs/CODEMAPS sync |
 
 ## Commands (slash)
 
-Daily-driver core: `/init` `/plan` `/tdd` `/cap` `/qa` `/code-review` `/verify` `/build-fix` `/refactor-clean`
+Daily-driver core: `/init` `/plan` `/tdd` `/cap` `/qa` `/code-review` `/verify` `/refactor-clean`
 
-Extras: `/checkpoint` `/orchestrate` `/eval` `/learn` `/test-coverage` `/update-codemaps` `/update-docs` `/onboard-project` `/setup-pm`
+Extras: `/orchestrate` `/update-codemaps` `/update-docs` `/onboard-project`
 
 The headline workflow is **`/cap`** — commit + push with full preflight (lint, types, tests, format, build, env sync, optional CodeRabbit, session memory extraction, push, deploy URL).
 
 ## Skills (live)
 
-backend-patterns · catch-up · clerk · coding-standards · continuous-learning · eval-harness · frontend-patterns · impeccable · safe-feature-slice · security · security-review · strategic-compact · tdd-workflow · verification-loop · (plus marketing/cold-email and others added later)
+backend-patterns · catch-up · clerk · coding-standards · eval-harness · frontend-patterns · impeccable · safe-feature-slice · security · security-review · tdd-workflow · (plus marketing/cold-email and others added later)
 
 Archived skills sit in `archive/` and stop polluting the selector. Add back per-project if needed.
 
@@ -91,9 +88,9 @@ Rule of thumb: 20–30 configured, ≤10 active per project, <80 tools live. Dis
 Net of integrations from external repos:
 
 - **affaan-m/everything-claude-code** — original fork foundation
-- **affaan-m/ecc** — selective: `/quality-gate`, `/harness-audit`, `/multi-plan`, `/multi-execute`; skills: `cost-aware-llm-pipeline`, `database-migrations`, `deployment-patterns`
+- **affaan-m/ecc** — selective: `/quality-gate`, `/harness-audit`, `/multi-plan`; skills: `cost-aware-llm-pipeline`, `database-migrations`, `deployment-patterns`
 - **coreyhaines31/marketingskills** — marketing skills: `cold-email`, `cro`, `onboarding`, `pricing`, `launch`
 - **nextlevelbuilder/ui-ux-pro-max-skill** — CSV data + MASTER.md pattern merged into `impeccable`
-- **JuliusBrussee/caveman** — `/caveman-commit`, `/caveman-compress`, `/caveman-stats`
+- **JuliusBrussee/caveman** — `/caveman-commit`, `/caveman-compress`
 - **gsd-build/gsd-2** — concepts only (slice/task decomposition into `planner`, `.claude/specs/` per-project state)
 - **James Vanderhaak's workflow** — `safe-feature-slice` skill, `/cap` design

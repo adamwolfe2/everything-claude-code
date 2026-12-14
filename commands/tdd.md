@@ -285,7 +285,7 @@ Coverage: 100% ✅ (Target: 80%)
 - External service calls
 - React components with hooks
 
-**E2E Tests** (use `/e2e` command):
+**E2E Tests** (Playwright, via the `playwright-cli` skill):
 - Critical user flows
 - Multi-step processes
 - Full stack integration
@@ -315,7 +315,7 @@ Never skip the RED phase. Never write code before tests.
 - Use `/tdd` to implement with tests
 - Use `/build-and-fix` if build errors occur
 - Use `/code-review` to review implementation
-- Use `/test-coverage` to verify coverage
+- Run the repo's coverage script to verify coverage
 
 ## Related Agents
 

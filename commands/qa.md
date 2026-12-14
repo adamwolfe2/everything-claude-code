@@ -13,7 +13,7 @@ Delegates QA testing to Codex CLI (the OpenAI CLI), which has strong browser-use
 - When debugging a bug that only manifests in the browser
 - When you want a real-world walkthrough of a feature
 
-This is **NOT** a replacement for `/e2e` (Playwright). Use `/e2e` for repeatable scripted journeys; use `/qa` for exploratory, human-style QA.
+This is **NOT** a replacement for Playwright tests (`playwright-cli` skill). Use those for repeatable scripted journeys; use `/qa` for exploratory, human-style QA.
 
 ## Prerequisites
 
@@ -138,5 +138,5 @@ Recommended next steps:
 ## Notes
 
 - Codex CLI uses your ChatGPT subscription. No separate API key needed for personal use.
-- For repeatable, CI-runnable browser tests, prefer `/e2e` (Playwright) instead.
-- `/qa` is the human-style walkthrough. `/e2e` is the regression net. Use both.
+- For repeatable, CI-runnable browser tests, prefer Playwright tests (`playwright-cli` skill) instead.
+- `/qa` is the human-style walkthrough. Playwright tests are the regression net. Use both.

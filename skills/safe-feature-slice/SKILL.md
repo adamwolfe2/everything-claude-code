@@ -61,14 +61,14 @@ This step costs minutes and avoids the larger cost of fixing things that aren't 
 
 ## Multi-Slice Gate
 
-This skill is the safety engine for slice-sized work. For whole-feature delivery with many dependency-graph nodes, canonical `progress.md`, and parallel workers, use `feature-orchestrator`; it may delegate individual high-risk nodes back to this skill's discipline.
+This skill is the safety engine for slice-sized work. For a whole feature, run `/plan` to split it into slices, then run this skill once per slice.
 
 When a plan contains multiple required slices, execute them as a slice loop by default: finish one slice, record evidence, then continue to the next eligible slice until all required slices are done, explicitly skipped, or blocked.
 
 Before coding or reviewing, classify the request as one of:
 
 - `single-slice`: one actor/trigger, one main action, one invariant, one acceptance signal, small expected file surface.
-- `planned-slice`: the request points at an existing `plans/<feature-slug>/slice-plan.md` slice or the repo already has a relevant slice plan with a clear next eligible slice.
+- `planned-slice`: the request points at an existing `.claude/specs/YYYY-MM-DD-<feature-slug>.md` slice or the repo already has a relevant slice plan with a clear next eligible slice.
 - `needs-plan`: broad feature, multi-step fix, roadmap, hardening sweep, or work spanning several independently verifiable steps.
 
 ### Auto-Routing Rules
@@ -77,7 +77,7 @@ Proceed directly in this skill when the request is `single-slice`.
 
 Use the existing plan when the request is `planned-slice`:
 
-- Find the relevant `plans/<feature-slug>/slice-plan.md` from the user request, current branch/docs, or nearby plan files.
+- Find the relevant `.claude/specs/YYYY-MM-DD-<feature-slug>.md` from the user request, current branch/docs, or nearby plan files.
 - Select the explicitly requested slice if one is named.
 - Otherwise select the first `pending` slice whose dependencies are `done` or not required.
 - If a `blocked` slice appears unblocked from new evidence or a user decision, update the plan blocker first, then select it.
@@ -86,7 +86,7 @@ Use the existing plan when the request is `planned-slice`:
 - Do not merge later slices into the current slice just because they are listed.
 - Update the plan progress before starting and after verification when edits are made.
 
-Create or update `plans/<feature-slug>/slice-plan.md` inside this workflow when the request is `needs-plan`. Use the thin-slice planning discipline:
+Create or update `.claude/specs/YYYY-MM-DD-<feature-slug>.md` inside this workflow when the request is `needs-plan`. Use the thin-slice planning discipline:
 
 - start with a working brief: feature/fix, actors, invariant, previous behaviours, unsafe outcomes, evidence, assumptions, out of scope
 - classify plan and slice risk tiers
@@ -95,7 +95,7 @@ Create or update `plans/<feature-slug>/slice-plan.md` inside this workflow when 
 - define each slice with actor/trigger, action, invariant, intentional behaviour changes, previous behaviours preserved, unsafe outcomes, dependencies, expected files, write boundaries, tests, runtime verification, migration/external notes, acceptance criteria, exit evidence, and parallelization notes
 - mark destructive or live-data mutations as blocked until explicitly approved
 
-Use the standalone `thin-slice-plan` skill only when the user explicitly wants planning-only output, asks to review a plan without implementation, or the active workflow should stop after creating a plan.
+Use `/plan` alone only when the user explicitly wants planning-only output, asks to review a plan without implementation, or the active workflow should stop after creating a plan.
 
 After the plan exists, continue in this skill for one selected slice at a time inside a continuing execution loop unless the user asked for planning only. Do not silently expand the active slice to absorb adjacent plan items. If implementation reveals new required work, update the slice plan rather than hiding it inside the current slice, then continue through the revised eligible slice list unless blocked or told otherwise.
 
@@ -110,8 +110,8 @@ If classification is ambiguous, prefer the safest reversible path:
 | Request shape | Classification | Action |
 | --- | --- | --- |
 | "Fix this failing auth test in `tests/auth/foo.test.ts`" | `single-slice` | Execute one tested slice. |
-| "Add quote approvals with staff submit, admin approve, locked approved quotes, and audit logs" | `needs-plan` | Create/update `plans/<slug>/slice-plan.md`, then execute the first eligible slice if implementation was requested. |
-| "Continue the quote approval plan" with `plans/quote-approval/slice-plan.md` present | `planned-slice` | Pick the next eligible slice from the plan. |
+| "Add quote approvals with staff submit, admin approve, locked approved quotes, and audit logs" | `needs-plan` | Create/update `.claude/specs/YYYY-MM-DD-<slug>.md`, then execute the first eligible slice if implementation was requested. |
+| "Continue the quote approval plan" with `.claude/specs/2026-12-01-quote-approval.md` present | `planned-slice` | Pick the next eligible slice from the plan. |
 | "Review this PR for payment state safety" | `single-slice` if PR is narrow, otherwise `needs-plan` | Classify after the initial read. |
 | "Implement all remaining slices" | `planned-slice` | Execute the next eligible slice, then keep going until the required slice set is done, skipped, or blocked. |
 
@@ -194,6 +194,7 @@ Integration risk:
 
 Then work in this order:
 
+0. **List every caller first.** Before touching a guard, helper or resource, grep every path that reaches it: list and `[id]` routes, server actions, crons, webhooks, scripts, external callers. Paste the list into the spec and guard them all (or say why one is exempt). Add a test that fails when an unguarded route appears. (11 logged mistakes were a guard added at one call site while sibling routes stayed open.)
 1. Find or write the failing test first.
 2. Confirm the test fails for the right reason.
 3. Implement the smallest correct change.
@@ -286,6 +287,8 @@ For features touching money, permissions, data ownership, destructive actions, w
 - Audit logging and manual review paths
 - Database and external service failures
 - Production monitors or alerts
+
+- Integration slices: the test fixture is a redacted, real captured response from the provider, committed next to the test. Hand-written third-party fixtures are a review failure.
 
 At minimum, consider tests for happy path, wrong user, wrong org/customer, stale version, expired entity, duplicate request, replayed webhook/event, invalid amount/status/input, concurrent request, database failure, external service failure, and missing audit event.
 

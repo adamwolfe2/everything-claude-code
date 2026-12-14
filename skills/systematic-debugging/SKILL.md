@@ -186,7 +186,7 @@ You MUST complete each phase before proceeding to the next.
    - Test passes now?
    - No other tests broken?
    - Issue actually resolved?
-   - Use the `verification-loop` skill (or /verify) before claiming success
+   - Run /verify before claiming success
 
 4. **If Fix Doesn't Work**
    - STOP
