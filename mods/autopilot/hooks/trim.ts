@@ -11,9 +11,20 @@ const MAX_HITS = 40
 const LINE_CAP = 1_000
 const HIT = /error|fail|warn|exception|traceback|✗|exit code|denied/i
 const MCP_CHARS = 20_000
-const MCP_KEEP = 8_000
-const IMAGE = /\.(png|jpe?g|webp)$/i
-const IMAGE_BYTES = 300_000
+const MCP_HEAD = 6_000
+const MCP_TAIL = 2_000
+// Output the model asked for on purpose (a diff, a file, an API response) passes whole; trim is for logs.
+const ASKED_FOR = /(^|&&|;|\|)\s*(git\s+(-C\s+\S+\s+)?(diff|show|log\b[^|]*-p|blame)|cat|sed\s+-n|jq|gh|curl|awk|head|tail|python3?\s+-c)\b/
+const isJson = (text: string) => {
+  const t = text.trim()
+  if (!/^[[{]/.test(t)) return false
+  try {
+    JSON.parse(t)
+    return true
+  } catch {
+    return false // not JSON: a log, so trimming applies
+  }
+}
 
 let seq = 0
 
@@ -40,10 +51,10 @@ export function trimLines(text: string, path: string): string | undefined {
   const lines = text.split('\n')
   const cap = (l: string) => (l.length > LINE_CAP ? `${l.slice(0, LINE_CAP)}…` : l)
   const middle = lines.length > HEAD + TAIL ? lines.slice(HEAD, -TAIL) : []
+  // Few long lines (one-line JSON, minified output): cutting lines would hide data and say "0 lines".
+  if (middle.length === 0) return undefined
   const hits = middle.filter(l => HIT.test(l)).slice(0, MAX_HITS)
-  const kept = middle.length > 0
-    ? [...lines.slice(0, HEAD), `[... ${middle.length} lines cut; ${hits.length} that look like errors kept below ...]`, ...hits, ...lines.slice(-TAIL)]
-    : lines
+  const kept = [...lines.slice(0, HEAD), `[... ${middle.length} lines cut; ${hits.length} that look like errors kept below ...]`, ...hits, ...lines.slice(-TAIL)]
   const body = kept.map(cap)
   const saved = text.length - body.join('\n').length
   if (saved < 1_000) return undefined
@@ -56,17 +67,17 @@ type BashRecord = { stdout?: unknown; stderr?: unknown; backgroundTaskId?: unkno
 
 // Rewrites the field core maps for the model (`result`), never `text` (core sets it, ignores a hook's).
 // `ref` is dropped: it names core's messages for the untrimmed output.
-async function trimBash($: EngineInterface, ran: ToolCallResult): Promise<ToolCallResult> {
+async function trimBash($: EngineInterface, command: string, ran: ToolCallResult): Promise<ToolCallResult> {
   // Errors pass whole: core holds a hook's errored Bash result to the success schema (a string fails it, live 12-13).
   if (ran.deny !== undefined || ran.isError === true) return ran
   const full = ran.text ?? ''
-  if (!isBig(full) || full.includes('<persisted-output>')) return ran
+  if (!isBig(full) || full.includes('<persisted-output>') || ASKED_FOR.test(command)) return ran
   const rec = ran.result as BashRecord
   if (typeof rec !== 'object' || rec === null || typeof rec.stdout !== 'string') return ran
   if (rec.backgroundTaskId || rec.persistedOutputPath || rec.stdoutHoldsOutputEnd || rec.isImage) return ran
   // ponytail: each stream is judged alone, so 7K stdout + 7K stderr passes whole.
   const err = typeof rec.stderr === 'string' && isBig(rec.stderr) ? rec.stderr : undefined
-  if (!isBig(rec.stdout) && err === undefined) return ran
+  if ((!isBig(rec.stdout) && err === undefined) || isJson(rec.stdout)) return ran
   const path = await save($, full)
   const stdout = isBig(rec.stdout) ? trimLines(rec.stdout, path) : undefined
   const stderr = err === undefined ? undefined : trimLines(err, path)
@@ -86,28 +97,12 @@ async function trimMcp($: EngineInterface, tool: string, ran: ToolCallResult): P
   const isText = typeof blocks === 'string' || (Array.isArray(blocks) && blocks.every(b => (b as { type?: unknown })?.type === 'text'))
   if (!isText) return ran
   const path = await save($, full)
-  const saved = full.length - MCP_KEEP
-  const text = `${full.slice(0, MCP_KEEP)}\n[autopilot trimmed ~${Math.round(saved / 4000)}K tokens; full: ${path}. Next time pass limit/filter/columns to this tool]`
+  const saved = full.length - MCP_HEAD - MCP_TAIL
+  // "Result too long, truncated" is the phrase connectors (Mercury) tell Claude to answer by re-calling smaller.
+  const text = `${full.slice(0, MCP_HEAD)}\n[autopilot] Result too long, truncated: ~${Math.round(saved / 4000)}K tokens cut from the middle; full: ${path}. Do not compute totals from this; re-call with a smaller limit/filter/columns.\n${full.slice(-MCP_TAIL)}`
   const result = typeof blocks === 'string' ? text : [{ type: 'text', text }]
   await modLog($, 'trim.mcp', { saved_chars: saved, tool })
   return { result: result as never, ...(ran.context ? { context: ran.context } : {}) }
-}
-
-// A 1400px JPEG copy of a big screenshot; undefined (read the original) when sips fails or Read of the copy is not plainly allowed.
-async function shrinkImage($: EngineInterface, src: string): Promise<{ path: string; savedBytes: number } | undefined> {
-  const { size } = await $.fs.stat(src)
-  if (size <= IMAGE_BYTES) return undefined
-  const out = await outPath($, 'jpg')
-  const dir = out.slice(0, out.lastIndexOf('/'))
-  const run = await $.process.run(['sh', '-c', 'mkdir -p "$1" && sips -Z 1400 "$2" --out "$3" -s format jpeg -s formatOptions 60', 'sh', dir, src, out])
-  if (run.exitCode !== 0) {
-    $.ui.log(`autopilot trim.image: sips exited ${run.exitCode}: ${run.stderr.slice(0, 200)}`, { to: 'debug' })
-    return undefined
-  }
-  const shrunk = (await $.fs.stat(out)).size
-  if (shrunk >= size) return undefined
-  const verdict = await $.tool.check({ tool: 'Read', input: { file_path: out } })
-  return verdict.decision === 'allow' ? { path: out, savedBytes: size - shrunk } : undefined
 }
 
 // Helpers register.tsx calls (one hooks module per mod, one unmatched tool.call hook). Both never throw.
@@ -115,25 +110,10 @@ async function shrinkImage($: EngineInterface, src: string): Promise<{ path: str
 // The catch-all tool.call hook passes every result through this right after next(e); subagents included.
 export async function trimResult($: EngineInterface, e: { tool: string }, ran: ToolCallResult): Promise<ToolCallResult> {
   try {
-    if (e.tool === 'Bash') return await trimBash($, ran)
+    if (e.tool === 'Bash') return await trimBash($, String((e as { command?: unknown }).command ?? ''), ran)
     if (e.tool.startsWith('mcp__') && !e.tool.startsWith('mcp__autopilot__')) return await trimMcp($, e.tool, ran)
   } catch (err) {
     $.ui.log(`autopilot trim ${e.tool}: ${String(err)}`, { to: 'debug' })
   }
   return ran
-}
-
-// The Read hook runs next(await shrinkRead($, e) ?? e) for image paths: a whole read of a big screenshot reads a 1400px copy.
-export async function shrinkRead<E extends { file_path: string }>($: EngineInterface, e: E): Promise<E | undefined> {
-  const input = e as E & { offset?: number; limit?: number }
-  if (!IMAGE.test(input.file_path) || input.offset != null || input.limit != null) return undefined
-  try {
-    const small = await shrinkImage($, input.file_path)
-    if (small === undefined) return undefined
-    await modLog($, 'trim.image', { saved_chars: 0, saved_bytes: small.savedBytes })
-    return { ...e, file_path: small.path }
-  } catch (err) {
-    $.ui.log(`autopilot trim.image: ${String(err)}`, { to: 'debug' })
-    return undefined
-  }
 }

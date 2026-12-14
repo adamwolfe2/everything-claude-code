@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { EngineInterface, ToolCallResult } from 'claude-code'
 
-import { shrinkRead, trimResult } from '../hooks/trim'
+import { trimResult } from '../hooks/trim'
 
 // The helpers take $ directly, so a plain fake stands in for the engine. The live check (12-13, claude -p with a
 // probe mod) showed a rewritten Bash `result` record and an MCP text block are what the model reads.
@@ -60,22 +60,23 @@ test('a short Bash result, a failing one and one whose save fails all pass throu
   expect(broken.log.writes.size).toBe(0)
 })
 
-test('a big MCP result keeps its block shape, capped at 8K chars; autopilot tools pass', async () => {
-  const big = { result: [{ type: 'text', text: 'm'.repeat(30_000) }], text: 'm'.repeat(30_000), ref: 1 } as unknown as ToolCallResult
+test('a big MCP result keeps its block shape, head and tail (pagination lives at the end); autopilot tools pass', async () => {
+  const body = `${'m'.repeat(30_000)}"next_cursor":"abc123"}`
+  const big = { result: [{ type: 'text', text: body }], text: body, ref: 1 } as unknown as ToolCallResult
   const ran = await trimResult(fake().$, { tool: 'mcp__ctx__query' }, big)
   const text = (ran.result as { text: string }[])[0]?.text ?? ''
-  expect(text.length).toBeLessThan(8_300)
-  expect(text).toContain('Next time pass limit/filter/columns')
+  expect(text.length).toBeLessThan(8_500)
+  expect(text).toContain('Result too long, truncated')
+  expect(text).toContain('"next_cursor":"abc123"')
   expect(await trimResult(fake().$, { tool: 'mcp__autopilot__wait' }, big)).toBe(big)
 })
 
-test('a whole Read of a big PNG reads a sips copy; a sips failure or a ranged read keeps the original', async () => {
-  const { $, log } = fake()
-  const e = { tool: 'Read', file_path: '/r/shot.png' }
-  const small = await shrinkRead($, e)
-  expect(/^\/home\/adam\/\.claude\/tool-output\/sess-\d+\.jpg$/.test(small?.file_path ?? '')).toBe(true)
-  expect(log.runs.some(argv => argv.join(' ').includes('sips -Z 1400'))).toBe(true)
-  expect(await shrinkRead(fake({ sipsExit: 1 }).$, e)).toBeUndefined()
-  expect(await shrinkRead($, { ...e, offset: 1 })).toBeUndefined()
-  expect(await shrinkRead($, { tool: 'Read', file_path: '/r/a.ts' })).toBeUndefined()
+test('output the model asked for passes whole: one-line JSON, git diff, cat', async () => {
+  const json = bash(JSON.stringify({ items: Array.from({ length: 2_000 }, (_, i) => ({ id: i, name: `item ${i}` })) }))
+  expect(await trimResult(fake().$, { tool: 'Bash', command: 'gh api graphql -f query=x' } as never, json)).toBe(json)
+  expect(await trimResult(fake().$, { tool: 'Bash', command: 'node dump.js' } as never, json)).toBe(json)
+  const long = bash(LONG)
+  expect(await trimResult(fake().$, { tool: 'Bash', command: 'git -C /r diff HEAD~3' } as never, long)).toBe(long)
+  expect(await trimResult(fake().$, { tool: 'Bash', command: 'cd /r && cat big.log' } as never, long)).toBe(long)
+  expect(await trimResult(fake().$, { tool: 'Bash', command: 'npm test' } as never, long)).not.toBe(long)
 })

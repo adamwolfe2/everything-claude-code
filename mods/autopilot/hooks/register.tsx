@@ -12,7 +12,7 @@ import { guardCall, guardResult, registerGuards } from './guards'
 import { modLog } from './modlog'
 import { NOTIFY_COMMAND, notifyAwayEnd, notifyWait, registerNotify } from './notify'
 import { registerSpec, SPEC_COMMAND } from './spec'
-import { shrinkRead, trimResult } from './trim'
+import { trimResult } from './trim'
 import { AUDIT, AWAY_NEXT, AWAY_START, CATALOG, CORRECTION_NOTE, HANDOFF, LEFT, MISTAKE_NOTE, SITE } from './prompts'
 
 const chips = atom({ plugin: 'autopilot', key: 'chips' } as const, [])
@@ -568,7 +568,7 @@ export const register: Register = on => {
     const repeat = await repeatRead($, e)
     if (repeat) return { deny: repeat }
     const input = e as unknown as { file_path: string; offset?: number; limit?: number }
-    if (input.offset != null || input.limit != null || NOT_TEXT.test(input.file_path)) return next((await shrinkRead($, e)) ?? e)
+    if (input.offset != null || input.limit != null || NOT_TEXT.test(input.file_path)) return next(e)
     const { size } = await $.fs.stat(input.file_path)
     const kb = Math.round(size / 1000)
     if (size > READ_DENY_CHARS) {
