@@ -10,6 +10,7 @@ type World = {
   files?: Record<string, string>
   runs?: string[][]
   ignored?: boolean
+  isNotRepo?: boolean
   status?: string
   branch?: string
   isFsBroken?: boolean
@@ -40,7 +41,7 @@ function bottom(on: On, w: World) {
     const guarded = e.argv[0] === 'git' && ['check-ignore', 'status', 'rev-parse'].includes(e.argv[1] ?? '')
     if (w.isProcessBroken && guarded) throw new Error('spawn git ENOENT')
     const out = (exitCode: number, stdout = '') => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
-    if (e.argv[1] === 'check-ignore') return out(w.ignored ? 0 : 1)
+    if (e.argv[1] === 'check-ignore') return out(w.isNotRepo ? 128 : w.ignored ? 0 : 1)
     if (e.argv[1] === 'status') return out(0, w.status ?? '')
     if (e.argv[1] === 'rev-parse' && e.argv.includes('--abbrev-ref')) return out(0, `${w.branch ?? 'feat/x'}\n`)
     if (e.argv[0] === 'git') return out(1)
@@ -107,6 +108,10 @@ test('secrets: hard deny in a tracked file, allowed in .env, ~/.claude and ignor
   expect((await $.tool.call(edit('/home/adam/repo/a.ts', 'x', 'const key = process.env.KEY'))).deny).toBeUndefined()
   w.ignored = true
   expect((await $.tool.call(edit('/home/adam/repo/local.json', 'x', line))).deny).toBeUndefined()
+  w.ignored = false
+  w.isNotRepo = true
+  expect((await $.tool.call(edit('/home/adam/.codex/config.toml', 'x', line))).deny).toBeUndefined()
+  w.isNotRepo = false
   w.isProcessBroken = true
   expect((await $.tool.call(edit('/home/adam/repo/local.json', 'x', line))).deny).toContain('secret')
 })

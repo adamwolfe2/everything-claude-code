@@ -73,7 +73,8 @@ async function secretAllowed($: EngineInterface, path: string): Promise<boolean>
   if (home && /^\.claude(-[\w-]+)?\//.test(path.slice(home.length + 1)) && path.startsWith(`${home}/`)) return true
   try {
     const run = await $.process.run(['git', 'check-ignore', '-q', path], { cwd: path.slice(0, path.lastIndexOf('/')) || '/', timeoutMs: 3_000 })
-    return run.exitCode === 0
+    // 0 = ignored; 128 = not inside a git repo, so nothing can commit it (local config such as ~/.codex).
+    return run.exitCode === 0 || run.exitCode === 128
   } catch (err) {
     $.ui.log(`autopilot guards: check-ignore ${path}: ${String(err)}`, { to: 'debug' })
     return false

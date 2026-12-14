@@ -7,6 +7,7 @@ import { registerHq, registerHqCommand } from './hq'
 import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
 import { codeintelPending, withCodeintel } from './codeintel'
+import { guardCall, guardResult, registerGuards } from './guards'
 import { modLog } from './modlog'
 import { shrinkRead, trimResult } from './trim'
 import { AUDIT, AWAY_NEXT, AWAY_START, CATALOG, CORRECTION_NOTE, HANDOFF, LEFT, MISTAKE_NOTE, SITE } from './prompts'
@@ -351,6 +352,7 @@ async function codexReview($: EngineInterface, focus: string) {
 
 export const register: Register = on => {
   registerHq(on)
+  registerGuards(on)
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -567,7 +569,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
-    const ran = await withCodeintel($, e, await trimResult($, e, await next(e)))
+    const guard = await guardCall($, e)
+    if (guard) return guard
+    const ran = await guardResult($, e, await withCodeintel($, e, await trimResult($, e, await next(e))))
     if (ran.deny !== undefined || e.agentId !== undefined) return ran
     if (e.tool === 'Skill' && 'skill' in e) {
       $.ui.toast(`Using /${String(e.skill)}`)
