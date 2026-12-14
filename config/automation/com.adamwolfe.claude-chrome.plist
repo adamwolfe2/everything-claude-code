@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.adamwolfe.claude-chrome</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>/Users/adamwolfe/ClaudeAutomation/chrome.sh</string><string>run</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/Users/adamwolfe/ClaudeAutomation/logs/chrome.log</string>
+  <key>StandardErrorPath</key><string>/Users/adamwolfe/ClaudeAutomation/logs/chrome.log</string>
+</dict>
+</plist>

@@ -1,0 +1,6 @@
+#!/bin/bash
+# browser-harness on Claude's own Chrome (127.0.0.1:9444). Never shows "Allow remote debugging?".
+# Usage: same as browser-harness, e.g. bh-auto <<'PY' ... PY
+"$HOME/ClaudeAutomation/chrome.sh" status >/dev/null 2>&1 || "$HOME/ClaudeAutomation/chrome.sh" start >&2 || exit 1
+export BU_NAME="${BU_NAME:-auto}" BU_CDP_URL="http://127.0.0.1:9444"
+exec browser-harness "$@"

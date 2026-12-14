@@ -1,6 +1,6 @@
 ---
 name: browser-harness
-description: "Raw-CDP control of Adam's own Chrome (his logins, cookies, tabs). Pre-authorized for any project: attach, open tabs, click and type without asking. Use for any task that needs a logged-in site or a rendered page."
+description: "Raw-CDP browser control. Default: `bh-auto` (Claude's own headless Chrome on 127.0.0.1:9444, no remote-debugging popup, never takes Adam's screen); Adam's main Chrome via `browser-harness` for logins only it has. Pre-authorized for any project, never ask. Use for any task that needs a logged-in site or a rendered page."
 ---
 
 # browser-harness
@@ -18,13 +18,16 @@ Domain skills are off by default. Set `BH_DOMAIN_SKILLS=1` to enable them; see t
 - Open your own tabs with `new_tab(url)`; do not close or navigate tabs you did not open.
 - Still stop (and report the one action Adam must take) for: typing a password, MFA codes, CAPTCHAs, ambiguous account choice, and any payment, purchase or money transfer.
 
-## Fallback ladder (unattended-safe, in order)
+## Which Chrome (in order, unattended-safe)
 
-1. "Allow remote debugging?" / permission-blocked -> `~/everything-claude-code/scripts/bh-connect.sh [BU_NAME]` (auto-clicks Allow in ~2s; verified 2026-12-13).
-2. Chrome not running -> `open -a "Google Chrome"`, wait 5s, then step 1.
-3. browser-harness itself broken -> Claude in Chrome: extension is installed in Adam's main profile (Profile 2, adamwolfe102) with the Claude Code native host; start a session with `claude --chrome`. No remote-debugging popup.
-4. Public page, no login needed -> `playwright-cli` (headless, never touches Adam's Chrome).
-5. Truly needs a human (password, MFA, CAPTCHA) -> report the one action; Adam reaches the Mac via Tailscale + Screen Sharing / Termius SSH from his phone.
+1. **Claude's own Chrome (default for jobs and agents):** `bh-auto` (same usage as `browser-harness`). Separate profile `~/ClaudeAutomation/chrome-profile`, CDP on 127.0.0.1:9444, headless, kept alive by launchd `com.adamwolfe.claude-chrome`. It never shows "Allow remote debugging?" and never takes Adam's screen. Its logins are separate: if a site is signed out there, use step 2 and note it for Adam (`~/ClaudeAutomation/chrome.sh visible` opens a window for him to sign in, `chrome.sh headless` after).
+2. **Adam's main Chrome** (`browser-harness`, profile "adam"/adamwolfe102, all his logins): use when the site needs a login only that profile has, or rejects the headless browser. The "Allow remote debugging?" popup is auto-clicked by launchd `com.adamwolfe.chrome-allow` (~/ClaudeAutomation/ChromeAllow.app, every 5s, verified 3/3 hands-off 2026-12-13); a connect can take ~10s. Manual fallback: `~/everything-claude-code/scripts/bh-connect.sh`.
+3. Chrome not running -> `open -a "Google Chrome"`, wait 5s, retry step 2.
+4. browser-harness broken -> Claude in Chrome: `claude --chrome` (extension in Profile 2, Modern Amenities org, mode Auto).
+5. Public page, no login -> `playwright-cli`.
+6. Needs a human (password, MFA, CAPTCHA) -> report the one action; Adam reaches the Mac via Tailscale + Screen Sharing / Termius.
+
+VendHub social posting keeps its own Chrome (port 9333, `~/.config/vendhub-social/chrome`); do not reuse it.
 
 ## Usage
 
