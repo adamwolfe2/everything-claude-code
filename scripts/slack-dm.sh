@@ -1,5 +1,5 @@
 #!/bin/bash
-# One Slack DM to Adam (Modern Amenities workspace, U0919EQ142Y), same headless path as
+# One Slack DM to Adam, same headless path as
 # ~/ClaudeAutomation/scripts/health.sh. Secrets are redacted before the text leaves the Mac.
 #   slack-dm.sh "<text>"          send it
 #   slack-dm.sh --print "<text>"  print the redacted text only
@@ -26,9 +26,12 @@ msg=${msg//>>>/> > >}
 msg=${msg//<<</< < <}
 [ -n "$msg" ] || { echo "slack-dm: empty message after redaction" >&2; exit 1; }
 [ "$dry" = 1 ] && { printf '%s\n' "$msg"; exit 0; }
+# The recipient's Slack member ID lives outside this public repo.
+to=$(tr -d '[:space:]' 2>/dev/null < "$HOME/.claude/state/slack-dm-user")
+[[ "$to" =~ ^[UW][A-Z0-9]{6,}$ ]] || { echo "slack-dm: put Adam's Slack member ID in ~/.claude/state/slack-dm-user" >&2; exit 1; }
 # The sender session loads no mods: no autopilot hooks, no telemetry rows for a non-human prompt.
 cd /tmp && claude -p --model claude-haiku-5-5 --settings '{"env":{"CLAUDE_CODE_PLUGIN_DIRS":""}}' --allowedTools mcp__claude_ai_Slack__slack_send_message -- \
-  "Send exactly the text between the markers as a Slack DM using slack_send_message with channel_id U0919EQ142Y. Do nothing else. Reply SENT when done.
+  "Send exactly the text between the markers as a Slack DM using slack_send_message with channel_id $to. Do nothing else. Reply SENT when done.
 <<<
 $msg
 >>>"
