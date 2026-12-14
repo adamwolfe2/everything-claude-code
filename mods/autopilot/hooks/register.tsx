@@ -8,6 +8,7 @@ import type { LibraryEntry } from './library'
 import { HINT_SCORE, loadLibrary, matchLibrary } from './library'
 import { codeintelPending, withCodeintel } from './codeintel'
 import { modLog } from './modlog'
+import { shrinkRead, trimResult } from './trim'
 import { AUDIT, AWAY_NEXT, AWAY_START, CATALOG, CORRECTION_NOTE, HANDOFF, LEFT, MISTAKE_NOTE, SITE } from './prompts'
 
 const chips = atom({ plugin: 'autopilot', key: 'chips' } as const, [])
@@ -552,7 +553,7 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'Read' }, async ($, e, next) => {
     const input = e as unknown as { file_path: string; offset?: number; limit?: number }
-    if (input.offset != null || input.limit != null || NOT_TEXT.test(input.file_path)) return next(e)
+    if (input.offset != null || input.limit != null || NOT_TEXT.test(input.file_path)) return next((await shrinkRead($, e)) ?? e)
     const { size } = await $.fs.stat(input.file_path)
     const kb = Math.round(size / 1000)
     if (size > READ_DENY_CHARS) {
@@ -566,7 +567,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', async ($, e, next) => {
-    const ran = await withCodeintel($, e, await next(e))
+    const ran = await withCodeintel($, e, await trimResult($, e, await next(e)))
     if (ran.deny !== undefined || e.agentId !== undefined) return ran
     if (e.tool === 'Skill' && 'skill' in e) {
       $.ui.toast(`Using /${String(e.skill)}`)
