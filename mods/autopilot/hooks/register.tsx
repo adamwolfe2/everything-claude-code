@@ -253,10 +253,16 @@ function wordMatch(text: string, pattern: string): boolean {
 }
 
 // One line per routed prompt: the training data for the weekly evolve loop.
+// Mask key/token shapes before the prompt hits routing-log.jsonl (pasted keys leaked there before 12-13).
+const SECRET_SHAPES = /\b(sk-[A-Za-z0-9_-]{12,}|sk_(live|test)_[A-Za-z0-9]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/g
+function redactSecrets(text: string): string {
+  return text.replace(SECRET_SHAPES, '[REDACTED]')
+}
+
 async function logRoute($: EngineInterface, prompt: string, matched: Route[]) {
   const line = JSON.stringify({
     ts: new Date(await $.clock.now()).toISOString(),
-    prompt: prompt.slice(0, 120),
+    prompt: redactSecrets(prompt).slice(0, 120),
     matched: matched.map(r => r.id),
     suggested: matched.map(r => r.tool),
   })

@@ -48,7 +48,22 @@ if (branch) {
   if (dirty > 0) add('DO', 9, `${dirty} uncommitted file(s) on ${branch}.`, 'say "cap" to verify+commit+push');
   const upstream = sh(`git -C "${cwd}" rev-parse --abbrev-ref @{u} 2>/dev/null`);
   if (!upstream && branch !== 'main' && branch !== 'master') add('DO', 6, `Branch ${branch} has no upstream (unpushed).`, 'say "push"');
+  if (upstream) {
+    sh(`git -C "${cwd}" fetch --quiet 2>/dev/null`); // bounded by sh()'s 8s timeout
+    const behind = +sh(`git -C "${cwd}" rev-list --count HEAD..@{u} 2>/dev/null`) || 0;
+    if (behind > 0) add('DO', 10, `STALE CHECKOUT: ${branch} is ${behind} commit(s) behind ${upstream}; local code/AGENTS.md may be outdated.`, 'say "pull" (or read files via git show @{u}:path)');
+  }
 }
+
+// unattended launchd jobs: non-zero last exit, or claude -p logged out (exits 0 but prints this)
+const failedJobs = sh('launchctl list').split('\n')
+  .map((l) => l.split('\t')).filter((c) => c.length === 3 && /^com\.(adamwolfe|amcollective)\./.test(c[2]) && c[1] !== '0' && c[1] !== '-')
+  .map((c) => `${c[2].replace(/^com\.[a-z]+\./, '')}(${c[1]})`);
+if (failedJobs.length) add('DO', 10, `Scheduled job(s) failing: ${failedJobs.join(', ')}.`, 'say "fix failing jobs" (logs in ~/Library/Logs and ~/.claude/logs)');
+const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+const loggedOut = (exists(path.join(CLAUDE, 'logs')) ? fs.readdirSync(path.join(CLAUDE, 'logs')) : [])
+  .filter((f) => f.includes(today) && /Not logged in/.test(read(path.join(CLAUDE, 'logs', f))));
+if (loggedOut.length) add('DO', 10, `claude -p is logged out in: ${loggedOut.join(', ')}.`, 'run /login in that account');
 
 // unreviewed evolve / overnight / loop proposals
 for (const f of (exists(path.join(CLAUDE,'overnight')) ? fs.readdirSync(path.join(CLAUDE,'overnight')) : [])) {
