@@ -1,5 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On , ToolCallResult } from 'claude-code'
+
+// The 1500+ MCP tool union in claude-code-mcp trips TS2589 on $.tool.call; mirror register.tsx's loose call.
+const callTool = ($: { tool: { call: unknown } }, input: unknown) =>
+  ($.tool.call as (i: unknown) => Promise<ToolCallResult>)(input)
 
 const ROOT = '/home/adam/repo'
 const DAY = 24 * 60 * 60_000
@@ -60,37 +64,37 @@ test('typecheck: debounced 20s, reports errors in edited files once, on the next
     tsc: () => ok(`src/a.ts(3,7): error TS2322: Type string is not assignable to number.\n${NOISE}\n`, 2),
   }
   bottom(on, w)
-  await $.tool.call(edit('src/a.ts'))
+  await callTool($, edit('src/a.ts'))
   await clock.advance(15_000)
-  await $.tool.call(edit('src/a.ts', 'c', 'd'))
+  await callTool($, edit('src/a.ts', 'c', 'd'))
   await clock.advance(15_000)
   expect(w.runs.filter(a => a.includes('tsc'))).toHaveLength(0)
   await clock.advance(5_000)
   expect(w.runs.filter(a => a.includes('tsc'))).toEqual([['npx', '--no-install', 'tsc', '--noEmit', '--pretty', 'false', '-p', ROOT]])
-  const next = ctx(await $.tool.call(read))
+  const next = ctx(await callTool($, read))
   expect(next).toContain('[typecheck] 1 errors after your edits')
   expect(next).toContain('src/a.ts:3: TS2322: Type string is not assignable to number.')
   expect(next).not.toContain('other.ts')
-  expect(ctx(await $.tool.call(read))).not.toContain('[typecheck]')
+  expect(ctx(await callTool($, read))).not.toContain('[typecheck]')
 })
 
 test('typecheck: clean run and repos without typescript stay silent; result also reaches prompt.submit', async ($, on) => {
   const clock = mock.clock(on)
   const w: World = { files: tsRepo(), runs: [], tsc: () => ok('') }
   bottom(on, w)
-  await $.tool.call(edit('src/a.ts'))
+  await callTool($, edit('src/a.ts'))
   await clock.advance(20_000)
-  expect(ctx(await $.tool.call(read))).toBe('')
+  expect(ctx(await callTool($, read))).toBe('')
 
   w.tsc = () => ok('src/a.ts(9,1): error TS2304: Cannot find name x.\n', 2)
-  await $.tool.call(edit('src/a.ts', 'e', 'f'))
+  await callTool($, edit('src/a.ts', 'e', 'f'))
   await clock.advance(20_000)
   const sent = await $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' } } as never)
   expect(((sent as { context?: string[] }).context ?? []).join('\n')).toContain('src/a.ts:9: TS2304')
 
   w.files?.delete(`${ROOT}/node_modules/typescript`)
   w.runs.length = 0
-  await $.tool.call(edit('src/b.ts'))
+  await callTool($, edit('src/b.ts'))
   await clock.advance(30_000)
   expect(w.runs.some(a => a.includes('tsc'))).toBe(false)
 })
@@ -105,14 +109,14 @@ test('typecheck: a tsc that throws or times out fails open', async ($, on) => {
     },
   }
   bottom(on, w)
-  const ran = await $.tool.call(edit('src/a.ts'))
+  const ran = await callTool($, edit('src/a.ts'))
   expect(ran.isError).toBeUndefined()
   await clock.advance(20_000)
   expect(w.runs.some(a => a.includes('tsc'))).toBe(true)
-  expect(ctx(await $.tool.call(read))).toBe('')
+  expect(ctx(await callTool($, read))).toBe('')
   // The repo is not stuck "running": the next edit checks again.
   w.runs.length = 0
-  await $.tool.call(edit('src/a.ts', 'x', 'y'))
+  await callTool($, edit('src/a.ts', 'x', 'y'))
   await clock.advance(20_000)
   expect(w.runs.some(a => a.includes('tsc'))).toBe(true)
 })
@@ -122,10 +126,10 @@ test('callers: a changed exported signature lists other files using it, once per
   const w: World = { runs: [], grep: () => ok('src/lib.ts\nsrc/page.tsx\nsrc/api.ts\n') }
   bottom(on, w)
   const before = 'export async function loadUser(id: string) {'
-  const ran = await $.tool.call(edit('src/lib.ts', before, 'export async function loadUser(id: string, opts: Opts) {'))
+  const ran = await callTool($, edit('src/lib.ts', before, 'export async function loadUser(id: string, opts: Opts) {'))
   expect(ctx(ran)).toContain('[callers] loadUser is used in 2 files: src/page.tsx, src/api.ts')
   expect(w.runs).toContainEqual(['git', '-C', ROOT, 'grep', '-l', '-w', '-e', 'loadUser', '--'])
-  const again = await $.tool.call(edit('src/lib.ts', before, 'export async function loadUser(id: number) {'))
+  const again = await callTool($, edit('src/lib.ts', before, 'export async function loadUser(id: number) {'))
   expect(ctx(again)).not.toContain('[callers]')
 })
 
@@ -133,10 +137,10 @@ test('callers: body-only edits and Python defs at column 0', async ($, on) => {
   mock.clock(on)
   const w: World = { runs: [], grep: () => ok('app/views.py\n') }
   bottom(on, w)
-  const body = await $.tool.call(edit('src/lib.ts', 'export const total = 1\nconst x = 2', 'export const total = 1\nconst x = 3'))
+  const body = await callTool($, edit('src/lib.ts', 'export const total = 1\nconst x = 2', 'export const total = 1\nconst x = 3'))
   expect(ctx(body)).toBe('')
   expect(w.runs.some(a => a.includes('grep'))).toBe(false)
-  const py = await $.tool.call(edit('app/models.py', 'def score(a):', 'def score(a, b):'))
+  const py = await callTool($, edit('app/models.py', 'def score(a):', 'def score(a, b):'))
   expect(ctx(py)).toContain('score is used in 1 files: app/views.py')
 })
 
@@ -149,7 +153,7 @@ test('callers: a git grep that throws fails open and the edit runs once', async 
     },
   }
   bottom(on, w)
-  const ran = await $.tool.call(edit('src/lib.ts', 'export function f(a) {', 'export function f(a, b) {'))
+  const ran = await callTool($, edit('src/lib.ts', 'export function f(a) {', 'export function f(a, b) {'))
   expect(ran.deny).toBeUndefined()
   expect(ctx(ran)).toBe('')
   // Logged, not thrown: a throw would make register.tsx's catch run the edit a second time.
@@ -161,36 +165,36 @@ test('scope: a file outside a fresh spec gets one hint; listed, test, and stale-
   const spec = 'Files: `src/auth/login.ts`, `src/auth/session.ts`, `app/api/` and `README.md`. Run `npm test`.'
   const w: World = { files: new Map([[`${ROOT}/.claude/specs/2026-12-13-auth.md`, spec]]), specs: [{ name: '2026-12-13-auth.md', mtimeMs: 10 * DAY - 60_000 }], runs: [] }
   bottom(on, w)
-  const out = await $.tool.call(edit('src/billing.ts'))
+  const out = await callTool($, edit('src/billing.ts'))
   expect(ctx(out)).toContain('[scope] src/billing.ts is not in spec .claude/specs/2026-12-13-auth.md; if this is out of scope, say why in your reply.')
-  expect(ctx(await $.tool.call(edit('src/billing.ts', 'c', 'd')))).toBe('')
-  expect(ctx(await $.tool.call(edit('src/auth/login.ts')))).toBe('')
-  expect(ctx(await $.tool.call(edit('app/api/route.ts')))).toBe('')
-  expect(ctx(await $.tool.call(edit('src/auth/login.test.ts')))).toBe('')
+  expect(ctx(await callTool($, edit('src/billing.ts', 'c', 'd')))).toBe('')
+  expect(ctx(await callTool($, edit('src/auth/login.ts')))).toBe('')
+  expect(ctx(await callTool($, edit('app/api/route.ts')))).toBe('')
+  expect(ctx(await callTool($, edit('src/auth/login.test.ts')))).toBe('')
 
   w.specs = [{ name: '2026-12-13-auth.md', mtimeMs: 7 * DAY }]
-  expect(ctx(await $.tool.call(edit('src/other.ts')))).toBe('')
+  expect(ctx(await callTool($, edit('src/other.ts')))).toBe('')
 })
 
 test('scope: a spec listing fewer than 3 paths never hints', async ($, on) => {
   mock.clock(on, { now: DAY })
   const w: World = { files: new Map([[`${ROOT}/.claude/specs/s.md`, 'Touch `src/a.ts` and `src/b.ts`.']]), specs: [{ name: 's.md', mtimeMs: DAY }], runs: [] }
   bottom(on, w)
-  expect(ctx(await $.tool.call(edit('src/z.ts')))).toBe('')
+  expect(ctx(await callTool($, edit('src/z.ts')))).toBe('')
 })
 
 test('typecheck: a caller broken by an edit is reported even though it was not edited', async ($, on) => {
   const clock = mock.clock(on)
   const w: World = { files: tsRepo(), runs: [], tsc: () => ok('') }
   bottom(on, w)
-  await $.tool.call(edit('src/a.ts'))
+  await callTool($, edit('src/a.ts'))
   await clock.advance(20_000)
-  expect(ctx(await $.tool.call(read))).toBe('')
+  expect(ctx(await callTool($, read))).toBe('')
   w.tsc = () => ok('src/b.ts(2,22): error TS2554: Expected 3 arguments, but got 2.\n', 2)
-  await $.tool.call(edit('src/a.ts', 'c', 'd'))
+  await callTool($, edit('src/a.ts', 'c', 'd'))
   await clock.advance(20_000)
   // A different file: the context module answers an unchanged repeat read from context (a deny).
-  const next = ctx(await $.tool.call({ tool: 'Read', file_path: `${ROOT}/src/c.ts` } as never))
+  const next = ctx(await callTool($, { tool: 'Read', file_path: `${ROOT}/src/c.ts` } as never))
   expect(next).toContain('[typecheck] 1 errors')
   expect(next).toContain('src/b.ts:2: TS2554')
 })
@@ -199,15 +203,15 @@ test('typecheck: a crashed run (not exit 0/2) is not a baseline; subagent edits 
   const clock = mock.clock(on)
   const w: World = { files: tsRepo(), runs: [], tsc: () => ok('npx: command failed\n', 1) }
   bottom(on, w)
-  await $.tool.call(edit('src/a.ts'))
+  await callTool($, edit('src/a.ts'))
   await clock.advance(20_000)
   w.tsc = () => ok('src/other.ts(1,1): error TS1005: ; expected.\n', 2)
-  await $.tool.call(edit('src/a.ts', 'c', 'd'))
+  await callTool($, edit('src/a.ts', 'c', 'd'))
   await clock.advance(20_000)
   // Still no baseline: the first real reading of a near-clean repo reports what it finds.
-  expect(ctx(await $.tool.call({ tool: 'Read', file_path: `${ROOT}/src/z.ts` } as never))).toContain('src/other.ts:1')
+  expect(ctx(await callTool($, { tool: 'Read', file_path: `${ROOT}/src/z.ts` } as never))).toContain('src/other.ts:1')
   const before = w.runs.filter(a => a.includes('tsc')).length
-  await $.tool.call({ ...(edit('src/a.ts', 'e', 'f') as object), agentId: 'sub-1' } as never)
+  await callTool($, { ...(edit('src/a.ts', 'e', 'f') as object), agentId: 'sub-1' } as never)
   await clock.advance(30_000)
   expect(w.runs.filter(a => a.includes('tsc')).length).toBe(before)
 })

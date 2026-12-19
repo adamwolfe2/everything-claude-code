@@ -44,13 +44,13 @@ const finding = { severity: 'HIGH', file: 'a.js', line: '3', issue: 'x', fix: 'y
     assert.ok(!/\btimeout \d/.test(codex.prompt), 'no GNU timeout');
     assert.deepStrictEqual(codex.opts.schema.required, ['status', 'findings']);
   });
-  await t('gemini lane runs agy headless on gemini-4-neon-high, read-only, and reports status', async () => {
+  await t('gemini lane prompt uses gemini-lane, read-only default, no GNU timeout, and reports status', async () => {
     const { calls } = await run((label) => (label.startsWith('verify') ? { isReal: true, confidence: 'high', reasoning: '' } : { status: 'ok', findings: [] }));
     const gemini = calls.find((c) => c.opts.label === 'review:gemini');
     assert.ok(gemini, 'gemini lane exists');
-    assert.ok(gemini.prompt.includes('agy -p '), 'uses agy print mode');
-    assert.ok(gemini.prompt.includes('--model gemini-4-neon-high'), 'pins the model');
-    assert.ok(gemini.prompt.includes('</dev/null'), 'closes stdin');
+    assert.ok(gemini.prompt.includes('everything-claude-code/scripts/gemini-lane'), 'uses gemini-lane');
+    assert.ok(!gemini.prompt.includes(' --edit '), 'read-only by default');
+    assert.ok(!/\btimeout \d/.test(gemini.prompt), 'no GNU timeout');
     assert.ok(!gemini.prompt.includes('--mode plan'), 'plan mode returns empty output');
     assert.ok(!gemini.prompt.includes('--dangerously-skip-permissions'), 'never auto-approves');
     assert.deepStrictEqual(gemini.opts.schema.required, ['status', 'findings']);

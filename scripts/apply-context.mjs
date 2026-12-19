@@ -3,6 +3,7 @@
 //   node scripts/apply-context.mjs --dry-run   show before/after sizes, change nothing
 //   node scripts/apply-context.mjs             apply
 // 1. config/global/{CLAUDE,RTK}.md -> ~/.claude/ (the file all 3 accounts symlink to)
+//    config/global/GEMINI.md -> ~/.gemini/GEMINI.md
 // 2. MEMORY.md split: project bullets + always-on preferences stay; topic sub-bullets, gotchas, references
 //    and cross-project notes move verbatim to references.md (read on demand). Idempotent.
 // 3. config/global/settings-env.json merged into ~/.claude/settings.json "env".
@@ -58,10 +59,12 @@ export function splitMemory(text, preferences, date) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dry = process.argv.includes('--dry-run');
   const claudeDir = join(homedir(), '.claude');
+  const geminiPath = join(homedir(), '.gemini', 'GEMINI.md');
   const memDir = join(claudeDir, 'projects', '-Users-adamwolfe', 'memory');
   const targets = {
     claude: realpathSync(join(claudeDir, 'CLAUDE.md')),
     rtk: realpathSync(join(claudeDir, 'RTK.md')),
+    gemini: existsSync(geminiPath) ? realpathSync(geminiPath) : geminiPath,
     memory: realpathSync(join(memDir, 'MEMORY.md')),
     references: join(memDir, 'references.md'),
     settings: realpathSync(join(claudeDir, 'settings.json')),
@@ -73,6 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const writes = [
     [targets.claude, readFileSync(join(SRC, 'CLAUDE.md'), 'utf8')],
     [targets.rtk, readFileSync(join(SRC, 'RTK.md'), 'utf8')],
+    [targets.gemini, readFileSync(join(SRC, 'GEMINI.md'), 'utf8')],
     ...(split ? [[targets.memory, split.memory], [targets.references, `${split.references}${existsSync(targets.references) ? `\n${readFileSync(targets.references, 'utf8')}` : ''}`]] : []),
     [targets.settings, `${JSON.stringify({ ...settings, env }, null, 2)}\n`],
   ];
@@ -83,6 +87,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(backup, { recursive: true });
   for (const [f] of writes) if (existsSync(f)) copyFileSync(f, join(backup, basename(f)));
   writeFileSync(join(backup, 'PATHS.json'), JSON.stringify(Object.fromEntries(writes.map(([f]) => [basename(f), f])), null, 2));
-  for (const [f, body] of writes) writeFileSync(f, body);
+  for (const [f, body] of writes) {
+    mkdirSync(dirname(f), { recursive: true });
+    writeFileSync(f, body);
+  }
   console.log(`applied. backup + original paths: ${backup}`);
 }

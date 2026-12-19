@@ -128,7 +128,7 @@ export async function largeDiffNote($: EngineInterface, path: string): Promise<s
 
 // --- 3. Repeat-read guard: same path and range, file untouched, still in context. ---
 
-type ToolInput = { tool: string; agentId?: string; file_path?: unknown; offset?: number; limit?: number; pages?: string }
+type ToolInput = { tool: string; agentId?: string; file_path?: unknown; offset?: unknown; limit?: unknown; pages?: unknown }
 const readKey = (e: ToolInput) => `${e.offset ?? ''}:${e.limit ?? ''}:${e.pages ?? ''}`
 
 /** Call first in the main loop's Read hook: a deny text for a repeat read, else undefined. Never throws. */

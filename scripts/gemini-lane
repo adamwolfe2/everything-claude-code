@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+// gemini-lane [--edit] [--model <id>] <repo> <prompt> — safe headless Antigravity (agy) lane for scripts and agents.
+// stdout: Gemini's response (exit 0) or a single `UNAVAILABLE: <reason>` line (exit 3). Never an empty "clean".
+// Default is read-only (no --mode flag; headless agy reads files and auto-denies edits/shell writes).
+// Pass --edit to add `--mode accept-edits`. Closes stdin, enforces idle/total timeouts, falls back from
+// gemini-4-neon-high to gemini-4-carbon-high on quota errors, and records circuit-breaker state at
+// $GEMINI_LANE_STATE or ~/.claude/state/gemini-lane.json (max 6 h pause).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+
+const STATE = process.env.GEMINI_LANE_STATE || path.join(os.homedir(), '.claude', 'state', 'gemini-lane.json');
+const PRIMARY_MODEL = process.env.GEMINI_LANE_MODEL || 'gemini-4-neon-high';
+const FALLBACK_MODEL = process.env.GEMINI_LANE_FALLBACK_MODEL || 'gemini-4-carbon-high';
+const MAX_PAUSE_MS = 6 * 3600 * 1000;
+
+function resetFrom(text, now = Date.now()) {
+  const m = text.match(/(?:try again|resets?)\s+(in|at)\s+([^\n]+)/i);
+  if (!m) return null;
+  let at = null;
+  if (m[1].toLowerCase() === 'in') {
+    const unit = { d: 86400, h: 3600, m: 60, s: 1 };
+    let secs = 0;
+    for (const [, n, u] of m[2].matchAll(/(\d+)\s*(d|h|m|s)[a-z]*/gi)) secs += Number(n) * unit[u.toLowerCase()];
+    if (secs) at = now + secs * 1000;
+  } else {
+    const s = m[2].replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/[.)]+\s*$/, '');
+    at = Date.parse(s);
+    const hm = s.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+    if (Number.isNaN(at) && hm) {
+      const d = new Date(now);
+      const h = Number(hm[1]);
+      d.setHours(hm[3] ? (h % 12) + (/pm/i.test(hm[3]) ? 12 : 0) : h, Number(hm[2]), 0, 0);
+      at = d.getTime() <= now ? d.getTime() + 86400000 : d.getTime();
+    }
+    if (Number.isNaN(at)) at = null;
+  }
+  return at && at > now ? Math.min(at, now + MAX_PAUSE_MS) : null;
+}
+
+function isQuotaError(text) {
+  return /\b(quota|rate[ -]?limit|429|resource[ _-]?exhausted|limit exceeded|too many requests|exhausted|usage limit)\b/i.test(text || '');
+}
+
+function parseArgs(argv) {
+  let edit = false;
+  let model = PRIMARY_MODEL;
+  let explicitModel = false;
+  const positional = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--edit') {
+      edit = true;
+    } else if (a === '--model' && i + 1 < argv.length) {
+      model = argv[++i];
+      explicitModel = true;
+    } else if (a === '--') {
+      positional.push(...argv.slice(i + 1));
+      break;
+    } else if (a.startsWith('-')) {
+      return { error: `unknown option: ${a}` };
+    } else {
+      positional.push(a);
+    }
+  }
+  const [repo, ...rest] = positional;
+  const prompt = rest.join(' ').trim();
+  if (!repo || !prompt) return { error: 'usage: gemini-lane [--edit] [--model <id>] <repo> <prompt>' };
+  return { edit, model, explicitModel, repo, prompt };
+}
+
+function runOnce({ repo, prompt, model, edit, logPath, idleSeconds, totalSeconds }) {
+  return new Promise((resolve) => {
+    const args = ['-p', prompt, '--model', model, '--print-timeout', `${totalSeconds}s`];
+    if (edit) args.push('--mode', 'accept-edits');
+
+    const log = fs.createWriteStream(logPath, { flags: 'a' });
+    log.write(`--- gemini-lane model=${model} edit=${edit} cwd=${repo} ---\n`);
+
+    let child;
+    try {
+      child = spawn('agy', args, {
+        cwd: repo,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      log.write(`${err.message}\n`);
+      log.end(() => resolve({ status: 1, stdout: '', stderr: err.message, timedOut: false }));
+      return;
+    }
+
+    const outChunks = [];
+    const errChunks = [];
+    let finished = false;
+    let terminationStarted = false;
+    let timedOutReason = '';
+    let idleTimer;
+    let totalTimer;
+    let forceTimer;
+
+    const killGroup = (sig) => {
+      try { process.kill(-child.pid, sig); }
+      catch (err) { if (err.code !== 'ESRCH') log.write(`kill(${sig}) error: ${err.message}\n`); }
+    };
+
+    const terminate = (reason, code) => {
+      if (finished || terminationStarted) return;
+      terminationStarted = true;
+      timedOutReason = reason;
+      clearTimeout(idleTimer);
+      clearTimeout(totalTimer);
+      log.write(`ERROR: Gemini ${reason}\n`);
+      killGroup('SIGTERM');
+      forceTimer = setTimeout(() => killGroup('SIGKILL'), 1000);
+      forceTimer.unref?.();
+    };
+
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => terminate(`timed out after ${idleSeconds}s (no output)`, 124), idleSeconds * 1000);
+    };
+
+    child.stdout.on('data', (chunk) => {
+      outChunks.push(chunk);
+      log.write(chunk);
+      armIdle();
+    });
+    child.stderr.on('data', (chunk) => {
+      errChunks.push(chunk);
+      log.write(chunk);
+      armIdle();
+    });
+    child.on('error', (err) => {
+      errChunks.push(Buffer.from(`${err.message}\n`));
+      log.write(`ERROR: ${err.message}\n`);
+    });
+    child.on('close', (code, signal) => {
+      finished = true;
+      clearTimeout(idleTimer);
+      clearTimeout(totalTimer);
+      clearTimeout(forceTimer);
+      const stdout = Buffer.concat(outChunks).toString('utf8').trim();
+      const stderr = Buffer.concat(errChunks).toString('utf8').trim();
+      const exitCode = terminationStarted ? 124 : (signal ? 1 : (code ?? 1));
+      log.end(() => resolve({ status: exitCode, stdout, stderr, timedOutReason }));
+    });
+
+    armIdle();
+    totalTimer = setTimeout(() => terminate(`timed out after ${totalSeconds}s (total limit)`, 124), totalSeconds * 1000);
+  });
+}
+
+function unavailable(reason, log) {
+  process.stdout.write(`UNAVAILABLE: ${reason}${log ? ` (log: ${log})` : ''}\n`);
+  process.exit(3);
+}
+
+function extractReason(res, tail) {
+  if (res.timedOutReason) return `Gemini ${res.timedOutReason}`;
+  const errLine = [...tail.matchAll(/^(?:ERROR|Error):\s*(.+)$/gm)].pop()?.[1]?.trim();
+  if (errLine) return errLine;
+  const stderrLine = res.stderr.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+  if (stderrLine) return stderrLine;
+  if (/please sign in|not signed in|sign in with google/i.test(tail)) return 'agy not signed in — run `agy` in a terminal and sign in with Google';
+  return res.status === 0 ? 'agy returned an empty response' : `agy exited ${res.status}`;
+}
+
+module.exports = { resetFrom, isQuotaError, parseArgs };
+
+if (require.main === module) {
+  (async () => {
+    const parsed = parseArgs(process.argv.slice(2));
+    if (parsed.error) {
+      process.stderr.write(`${parsed.error}\n`);
+      process.exit(2);
+    }
+
+    let state = {};
+    try { state = JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch { /* no breaker state yet */ }
+    if (state.paused_until && Date.parse(state.paused_until) > Date.now()) {
+      unavailable(`breaker open until ${state.paused_until} (${state.reason})`);
+    }
+
+    if (spawnSync('agy', ['--help'], { stdio: 'ignore' }).status !== 0) {
+      unavailable('agy CLI not found on PATH');
+    }
+
+    if (!fs.existsSync(parsed.repo)) {
+      unavailable(`repo path not found: ${parsed.repo}`);
+    }
+
+    const idleSeconds = Number(process.env.GEMINI_LANE_IDLE_SECONDS || '300');
+    const totalSeconds = Number(process.env.GEMINI_LANE_TOTAL_SECONDS || '600');
+    if (!Number.isFinite(idleSeconds) || idleSeconds <= 0 || !Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+      process.stderr.write('GEMINI_LANE_IDLE_SECONDS and GEMINI_LANE_TOTAL_SECONDS must be positive numbers\n');
+      process.exit(2);
+    }
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-lane-'));
+    const logPath = path.join(dir, 'gemini.log');
+
+    let res = await runOnce({
+      repo: parsed.repo,
+      prompt: parsed.prompt,
+      model: parsed.model,
+      edit: parsed.edit,
+      logPath,
+      idleSeconds,
+      totalSeconds,
+    });
+
+    const firstCombined = `${res.stderr}\n${res.stdout}`;
+    if ((res.status !== 0 || !res.stdout) && !parsed.explicitModel && parsed.model === 'gemini-4-neon-high' && FALLBACK_MODEL !== parsed.model && isQuotaError(firstCombined)) {
+      res = await runOnce({
+        repo: parsed.repo,
+        prompt: parsed.prompt,
+        model: FALLBACK_MODEL,
+        edit: parsed.edit,
+        logPath,
+        idleSeconds,
+        totalSeconds,
+      });
+    }
+
+    if (res.status === 0 && res.stdout && !/please sign in|not signed in/i.test(res.stdout)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      process.stdout.write(`${res.stdout}\n`);
+      process.exit(0);
+    }
+
+    const tail = (fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '').slice(-4096);
+    const reason = extractReason(res, tail);
+    const until = isQuotaError(`${reason}\n${tail}`) ? resetFrom(`${reason}\n${tail}`) : null;
+    if (until) {
+      fs.mkdirSync(path.dirname(STATE), { recursive: true });
+      fs.writeFileSync(STATE, JSON.stringify({ paused_until: new Date(until).toISOString(), reason: reason.slice(0, 200) }));
+    }
+    unavailable(reason.slice(0, 300), logPath);
+  })().catch((err) => {
+    unavailable(`gemini-lane crashed: ${err.message}`);
+  });
+}

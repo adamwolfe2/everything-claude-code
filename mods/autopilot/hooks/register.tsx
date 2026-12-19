@@ -129,7 +129,10 @@ async function refresh($: EngineInterface) {
   if (ctx >= CTX_NUDGE) own.push({ label: `/next fresh chat (ctx ${ctx}%)`, command: 'next' })
   if (s.edits > 0) own.push({ label: `/verify ${s.edits} edits`, command: 'verify' })
   if (s.isUiTouched && !s.hasLooked) own.push({ label: '/design-qa UI unseen', command: 'design-qa' })
-  if (s.edits - s.editsAtReview >= 5) own.push({ label: '/codex second opinion', command: 'codex' })
+  if (s.edits - s.editsAtReview >= 5) {
+    own.push({ label: '/codex second opinion', command: 'codex' })
+    own.push({ label: '/gemini second brain', command: 'gemini' })
+  }
   await update($, chips, () => [...own, ...s.routerChips, ...s.queueChips].slice(0, 4))
   return ctx
 }
@@ -353,6 +356,17 @@ async function codexReview($: EngineInterface, focus: string) {
   return { exitCode: run.exitCode, out: (run.stdout || run.stderr).slice(-12_000) }
 }
 
+async function geminiReview($: EngineInterface, focus: string) {
+  s.editsAtReview = s.edits
+  const root = await $.session.root()
+  const prompt = focus
+    ? `Read-only: do not edit files. ${focus}`
+    : 'Review the uncommitted changes (git diff HEAD). Read-only: do not edit files. For each issue output SEVERITY: file:line — issue — fix. <200 words. If clean, say so.'
+  const argv = [`${s.home}/everything-claude-code/scripts/gemini-lane`, root, prompt]
+  const run = await $.process.run(argv, { cwd: root, timeoutMs: 600_000 })
+  return { exitCode: run.exitCode, out: (run.stdout || run.stderr).slice(-12_000) }
+}
+
 export const register: Register = on => {
   registerHq(on)
   registerGuards(on)
@@ -374,6 +388,7 @@ export const register: Register = on => {
       ['away', 'Keep working unattended until done (stops when you type)'],
       ['left', 'What is genuinely left to do here?'],
       ['codex', 'Codex reviews uncommitted changes; Claude triages the findings'],
+      ['gemini', 'Gemini 4 Neon reviews uncommitted changes or answers a second-brain check via gemini-lane'],
       ['audit', 'Call notes to audit, plan and SOW doc, plus a CRM record you confirm'],
       ['site', 'Client site from the partner-page template, built locally; deploy on your say'],
       ['lib', 'Archived skills: list them, or load one for this session (/lib <what you need>)'],
@@ -389,14 +404,14 @@ export const register: Register = on => {
     await $.tool.register({
       name: 'run',
       description:
-        "Adam's autopilot actions. next: save the handoff you wrote, then clear the chat and resume from it after this turn ends. away: start unattended mode (up to 15 turns, stops when Adam types). codex: Codex reviews the uncommitted changes and returns its findings for you to verify. skill: load an archived skill or command (not in your skill list) by name or by what it is for.",
+        "Adam's autopilot actions. next: save the handoff you wrote, then clear the chat and resume from it after this turn ends. away: start unattended mode (up to 15 turns, stops when Adam types). codex: Codex reviews the uncommitted changes and returns its findings for you to verify. gemini: Gemini 4 Neon (via gemini-lane) reviews uncommitted changes or answers a read-only second-brain prompt for you to verify. skill: load an archived skill or command (not in your skill list) by name or by what it is for.",
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['next', 'away', 'codex', 'skill'] },
+          action: { type: 'string', enum: ['next', 'away', 'codex', 'gemini', 'skill'] },
           handoff: { type: 'string', description: 'action=next: the full handoff markdown' },
           goal: { type: 'string', description: 'action=away: the mission to keep working on' },
-          focus: { type: 'string', description: 'action=codex: optional review focus' },
+          focus: { type: 'string', description: 'action=codex or action=gemini: optional review focus or read-only prompt' },
           query: { type: 'string', description: 'action=skill: the archived skill name, or what it is for' },
         },
         required: ['action'],
@@ -490,7 +505,17 @@ export const register: Register = on => {
     return next(notes.length > 0 ? { ...e, context: [...(e.context ?? []), ...notes] } : e)
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: RUN_TOOL }, async ($, e) => {
+  // The 1500+ MCP tool union in claude-code-mcp trips TS2589 on filtered tool.call hooks;
+  // assert inline at each call site (never alias `on`: Claude's mod loader requires direct `on(...)` calls).
+  type LooseToolEvent = { tool: string; agentId?: string; file_path?: string; [key: string]: unknown }
+  type LooseToolNext = ((e: LooseToolEvent) => Promise<ToolCallResult>) & { error?: unknown }
+  type OnTool = (
+    event: 'tool.call',
+    filter: { tool: string },
+    fn: ($: EngineInterface, e: LooseToolEvent, next: LooseToolNext) => Promise<ToolCallResult>,
+  ) => { catch: (fn: ($: EngineInterface, e: LooseToolEvent, next: LooseToolNext) => Promise<ToolCallResult> | ToolCallResult) => void }
+
+  ;(on as unknown as OnTool)('tool.call', { tool: RUN_TOOL }, async ($, e) => {
     const input = e as unknown as { action: string; handoff?: string; goal?: string; focus?: string; query?: string }
     $.ui.toast(`Using /${input.action}`)
     if (input.action === 'next') {
@@ -510,6 +535,12 @@ export const register: Register = on => {
         result: `Codex review (exit ${exitCode}). Verify each finding against the code; fix the confirmed ones, list rejected ones with a one-line reason.\n\n${out}`,
       }
     }
+    if (input.action === 'gemini') {
+      const { exitCode, out } = await geminiReview($, input.focus?.trim() ?? '')
+      return {
+        result: `Gemini review (exit ${exitCode}). Verify each finding against the code; fix the confirmed ones, list rejected ones with a one-line reason.\n\n${out}`,
+      }
+    }
     if (input.action === 'skill') {
       const [best, ...rest] = matchLibrary(s.library, input.query ?? '')
       if (!best) return { result: `No archived skill matches "${input.query ?? ''}". Library: ${s.library.map(l => l.name).join(', ')}` }
@@ -519,10 +550,10 @@ export const register: Register = on => {
         result: `Archived skill "${best.entry.name}" (${best.entry.path}), loaded for this session only. Follow it for this task.${others.length > 0 ? ` Other matches: ${others.join(', ')}.` : ''}\n\n${await $.fs.read(best.entry.path)}`,
       }
     }
-    return { result: `Unknown action ${input.action}; use next, away, codex or skill.` }
+    return { result: `Unknown action ${input.action}; use next, away, codex, gemini or skill.` }
   }).catch(($, e, next) => ({ result: `autopilot run failed: ${String(next.error)}` }))
 
-  on('tool.call', { tool: 'mcp__autopilot__wait' }, async ($, e) => {
+  ;(on as unknown as OnTool)('tool.call', { tool: 'mcp__autopilot__wait' }, async ($, e) => {
     const input = e as unknown as { check: string; label: string; intervalSec?: number; timeoutSec?: number }
     const interval = Math.max(2, Math.round(input.intervalSec ?? 15))
     const timeout = Math.min(570, Math.max(interval, Math.round(input.timeoutSec ?? 600)))
@@ -546,25 +577,25 @@ export const register: Register = on => {
 
   // Rules: Sonnet executes. A bare general-purpose dispatch would inherit the (costlier) session model;
   // named agents keep their own frontmatter model and an explicit model always wins.
-  on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
+  ;(on as unknown as OnTool)('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const input = e as unknown as { model?: string; subagent_type?: string; name?: string; resume?: string; team_name?: string }
     const isGeneric = input.subagent_type === undefined || input.subagent_type === 'general-purpose'
     // A name/team means a teammate and resume continues an agent: both keep their model.
     if (input.model || !isGeneric || input.name || input.resume || input.team_name) return next(e)
     await modLog($, 'agent.model-default', { model: 'sonnet' })
-    return next({ ...e, model: 'sonnet' } as typeof e)
+    return next({ ...e, model: 'sonnet' })
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
-    const clash = e.agentId === undefined ? await checkoutClash($, e.file_path) : undefined
+  ;(on as unknown as OnTool)('tool.call', { tool: 'Edit' }, async ($, e, next) => {
+    const clash = e.agentId === undefined ? await checkoutClash($, String(e.file_path ?? '')) : undefined
     return clash ? { deny: clash } : next(e)
   }).catch(($, e, next) => next(e))
-  on('tool.call', { tool: 'Write' }, async ($, e, next) => {
-    const clash = e.agentId === undefined ? await checkoutClash($, e.file_path) : undefined
+  ;(on as unknown as OnTool)('tool.call', { tool: 'Write' }, async ($, e, next) => {
+    const clash = e.agentId === undefined ? await checkoutClash($, String(e.file_path ?? '')) : undefined
     return clash ? { deny: clash } : next(e)
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: 'Read' }, async ($, e, next) => {
+  ;(on as unknown as OnTool)('tool.call', { tool: 'Read' }, async ($, e, next) => {
     const repeat = await repeatRead($, e)
     if (repeat) return { deny: repeat }
     const input = e as unknown as { file_path: string; offset?: number; limit?: number }
@@ -742,6 +773,17 @@ export const register: Register = on => {
       )
     })().catch(err => $.ui.log(`autopilot /codex: ${String(err)}`))
     return { text: 'Codex is reviewing in the background; Claude picks up the findings when it finishes.' }
+  }).catch(($, e, next) => ({ text: `autopilot /${e.command} failed: ${String(next.error)}` }))
+
+  on('command.run', { command: 'gemini' }, async ($, e) => {
+    void (async () => {
+      const { exitCode, out } = await geminiReview($, e.args.trim())
+      submitSoon(
+        $,
+        `Gemini reviewed via gemini-lane (exit ${exitCode}). Verify each finding against the code; fix the confirmed ones, list the rejected ones with a one-line reason.\n\n${out}`,
+      )
+    })().catch(err => $.ui.log(`autopilot /gemini: ${String(err)}`))
+    return { text: 'Gemini is reviewing in the background via gemini-lane; Claude picks up the findings when it finishes.' }
   }).catch(($, e, next) => ({ text: `autopilot /${e.command} failed: ${String(next.error)}` }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

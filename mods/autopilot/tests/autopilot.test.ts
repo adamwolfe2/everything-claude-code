@@ -1,5 +1,9 @@
 import { expect, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, ToolCallResult } from 'claude-code'
+
+// The 1500+ MCP tool union in claude-code-mcp trips TS2589 on $.tool.call; mirror register.tsx's loose call.
+const callTool = ($: { tool: { call: unknown } }, input: Record<string, unknown>) =>
+  ($.tool.call as (i: Record<string, unknown>) => Promise<ToolCallResult>)(input)
 
 const ROUTES = JSON.stringify({ routes: [{ id: 'ship', patterns: ['ship it'], tool: '/cap' }] })
 
@@ -78,11 +82,11 @@ test('registers commands and the run tool; suggests /cap and /verify; a passing 
   const log = { registered: [] as string[], tools: [] as string[], writes: [] as string[], contexts: [] as string[][] }
   bottom(on, log)
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  expect(log.registered).toEqual(['next', 'away', 'left', 'codex', 'audit', 'site', 'lib', 'spec', 'notify', 'hq'])
+  expect(log.registered).toEqual(['next', 'away', 'left', 'codex', 'gemini', 'audit', 'site', 'lib', 'spec', 'notify', 'hq'])
   expect(log.tools).toEqual(['run', 'wait'])
 
   await $.prompt.submit({ text: 'looks good, ship it', wait: false, origin: { kind: 'composer' } } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' })
   await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as never)
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ plugin: 'autopilot', surface, component: 'AbovePrompt', props: {} } as never)
@@ -91,7 +95,7 @@ test('registers commands and the run tool; suggests /cap and /verify; a passing 
     await ui.unmount()
   }
 
-  await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  await callTool($, { tool: 'Bash', command: 'pnpm test' })
   await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' } as never)
   const ui = await $.ui.mount({ plugin: 'autopilot', surface: 'terminal', component: 'AbovePrompt', props: {} } as never)
   expect(await ui.find({ key: '/verify 1 edits' } as never)).toBeUndefined()
@@ -105,20 +109,42 @@ test('the system prompt gains the command catalog', async ($, on) => {
   expect(sections.at(-1)?.id).toBe('autopilot:commands')
 })
 
-test('the run tool saves a handoff, starts away mode, and returns codex findings', async ($, on) => {
-  const log = { registered: [] as string[], tools: [] as string[], writes: [] as string[], contexts: [] as string[][] }
+test('the run tool saves a handoff, starts away mode, and returns codex and gemini findings', async ($, on) => {
+  const runs: string[][] = []
+  const log = { registered: [] as string[], tools: [] as string[], writes: [] as string[], contexts: [] as string[][], runs }
   bottom(on, log)
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
 
-  const next = await $.tool.call({ tool: 'mcp__autopilot__run', action: 'next', handoff: '## Mission\nship it' } as never)
+  const next = await callTool($, { tool: 'mcp__autopilot__run', action: 'next', handoff: '## Mission\nship it' })
   expect(String(next.result)).toContain('/home/adam/repo/.claude/handoffs/')
   expect(log.writes[0]).toContain('/home/adam/repo/.claude/handoffs/')
 
-  const away = await $.tool.call({ tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' } as never)
+  const away = await callTool($, { tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' })
   expect(String(away.result)).toContain('finish auth')
 
-  const codex = await $.tool.call({ tool: 'mcp__autopilot__run', action: 'codex' } as never)
+  const codex = await callTool($, { tool: 'mcp__autopilot__run', action: 'codex' })
   expect(String(codex.result)).toContain('null check missing')
+
+  const gemini = await callTool($, { tool: 'mcp__autopilot__run', action: 'gemini', focus: 'check state races' })
+  expect(String(gemini.result)).toContain('Gemini review (exit 0)')
+  expect(runs.some(a => a[0] === '/home/adam/everything-claude-code/scripts/gemini-lane' && a[1] === '/home/adam/repo' && a[2]?.includes('check state races'))).toBe(true)
+})
+
+test('5+ edits surface both /codex and /gemini suggestion chips, and /gemini runs gemini-lane', async ($, on) => {
+  const runs: string[][] = []
+  bottom(on, { ...fresh(), runs })
+  await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
+  for (let i = 0; i < 5; i++) {
+    await callTool($, { tool: 'Edit', file_path: `/home/adam/repo/f${i}.ts`, old_string: 'a', new_string: 'b' })
+  }
+  await $.turn.complete({ ...ANSWER, answer: 'in progress' } as never)
+  const ui = await $.ui.mount({ plugin: 'autopilot', surface: 'terminal', component: 'AbovePrompt', props: {} } as never)
+  expect(await ui.find({ key: '/codex second opinion' } as never)).toBeDefined()
+  expect(await ui.find({ key: '/gemini second brain' } as never)).toBeDefined()
+  await ui.unmount()
+
+  const ran = await $.command.run({ command: 'gemini', args: '' } as never)
+  expect(ran.text).toContain('gemini-lane')
 })
 
 test('queued claude issues become buttons, and a correction adds the re-read note', async ($, on) => {
@@ -149,22 +175,26 @@ test('in the home folder, naming a project loads its AGENTS.md once', async ($, 
 
 test('whole reads of big files are denied, mid files pass with a nudge, ranges pass', async ($, on) => {
   bottom(on, { registered: [], tools: [], writes: [], contexts: [] })
-  const big = await $.tool.call({ tool: 'Read', file_path: '/r/big.ts' } as never)
+  const big = await callTool($, { tool: 'Read', file_path: '/r/big.ts' })
   expect(String(big.text ?? big.deny)).toContain('read discipline')
-  const ranged = await $.tool.call({ tool: 'Read', file_path: '/r/big.ts', offset: 1, limit: 50 } as never)
+  const ranged = await callTool($, { tool: 'Read', file_path: '/r/big.ts', offset: 1, limit: 50 })
   expect(ranged.isError).toBeUndefined()
-  const mid = await $.tool.call({ tool: 'Read', file_path: '/r/mid.ts' } as never)
+  const mid = await callTool($, { tool: 'Read', file_path: '/r/mid.ts' })
   expect(mid.context?.join(' ')).toContain('read discipline')
 })
 
 test('wait runs one bounded check through Bash and reports', async ($, on) => {
   const commands: string[] = []
-  on('tool.call', { tool: 'Bash' }, (_$, e) => {
-    commands.push(String((e as unknown as { command: string }).command))
-    return { result: 'READY: deploy after 30s' }
-  })
+  ;(on as unknown as (event: 'tool.call', filter: { tool: string }, fn: (_$: unknown, e: Record<string, unknown>) => ToolCallResult) => void)(
+    'tool.call',
+    { tool: 'Bash' },
+    (_$, e) => {
+      commands.push(String(e.command))
+      return { result: 'READY: deploy after 30s' }
+    },
+  )
   bottom(on, { registered: [], tools: [], writes: [], contexts: [] })
-  const out = await $.tool.call({ tool: 'mcp__autopilot__wait', check: 'curl -sf https://x.dev', label: 'deploy', intervalSec: 10, timeoutSec: 60 } as never)
+  const out = await callTool($, { tool: 'mcp__autopilot__wait', check: 'curl -sf https://x.dev', label: 'deploy', intervalSec: 10, timeoutSec: 60 })
   expect(commands).toHaveLength(1)
   expect(commands[0]).toContain('seq 1 6')
   expect(String(out.result)).toContain('READY')
@@ -192,14 +222,14 @@ test('a passing check after a UI edit screenshots the running dev server once', 
   const argvs: string[][] = []
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], runs: argvs })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' } as never)
-  const first = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' })
+  const first = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   expect(first.context?.join(' ')).toContain('http://localhost:5173 captured at')
   // A full-page shot of a long page reads back too small to see.
   const shot = argvs.find(a => a.includes('playwright')) ?? []
   expect(shot).toContain('--viewport-size=1440,900')
   expect(shot).not.toContain('--full-page')
-  const second = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  const second = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   expect(second.context?.join(' ') ?? '').not.toContain('[screenshot]')
 })
 
@@ -207,9 +237,9 @@ test('a check that fails, then passes after edits, nudges /log-mistake alongside
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '' } as never }))
   bottom(on, { registered: [], tools: [], writes: [], contexts: [] })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Bash', command: 'pnpm test #fail' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' } as never)
-  const ran = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  await callTool($, { tool: 'Bash', command: 'pnpm test #fail' })
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' })
+  const ran = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   const context = ran.context?.join(' ') ?? ''
   expect(context).toContain('[mistake-log]')
   expect(context).toContain('[screenshot]')
@@ -219,8 +249,8 @@ test('talking about a bug without a failed check does not nudge /log-mistake', a
   bottom(on, { registered: [], tools: [], writes: [], contexts: [] })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
   await $.prompt.submit({ text: 'fix any bug the live tests reveal', wait: false, origin: { kind: 'composer' } } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
-  const ran = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' })
+  const ran = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   expect(ran.context?.join(' ') ?? '').not.toContain('[mistake-log]')
 })
 
@@ -277,10 +307,10 @@ test('an edit in a checkout another live session is editing is held once with a 
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], files })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
   const edit = { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never
-  const first = await $.tool.call(edit)
+  const first = await callTool($, edit)
   expect(first.deny ?? '').toContain('EnterWorktree')
   expect(JSON.parse(files.get(lock) ?? '{}').session).toBe('me-session')
-  const second = await $.tool.call(edit)
+  const second = await callTool($, edit)
   expect(second.deny).toBeUndefined()
 })
 
@@ -288,7 +318,7 @@ test('an edit with no other live session on the checkout goes straight through',
   const files = new Map<string, string>()
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], files })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  const ran = await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
+  const ran = await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' })
   expect(ran.deny).toBeUndefined()
   expect([...files.keys()].some(k => k.endsWith('_home_adam_repo.json'))).toBe(true)
 })
@@ -298,11 +328,11 @@ test("an edited file is formatted with the repo's own prettier, and only where t
   const files = new Map([['/home/adam/repo/.prettierrc', '{}'], ['/home/adam/repo/node_modules/.bin/prettier', '']])
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], files, runs })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' })
   expect(runs).toContainEqual(['/home/adam/repo/node_modules/.bin/prettier', '--write', '/home/adam/repo/a.ts'])
   files.delete('/home/adam/repo/.prettierrc')
   runs.length = 0
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/b.ts', old_string: 'a', new_string: 'b' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/b.ts', old_string: 'a', new_string: 'b' })
   expect(runs.some(a => a[0]?.endsWith('prettier'))).toBe(false)
 })
 
@@ -367,10 +397,10 @@ test('the run tool loads an archived skill by query and logs the library load', 
   const runs: string[][] = []
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], runs, ...library() })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  const out = await $.tool.call({ tool: 'mcp__autopilot__run', action: 'skill', query: 'pricing tiers' } as never)
+  const out = await callTool($, { tool: 'mcp__autopilot__run', action: 'skill', query: 'pricing tiers' })
   expect(String(out.result)).toContain('PRICING BODY')
   expect(telemetry(runs)).toContainEqual(expect.objectContaining({ type: 'autopilot.skill', name: 'pricing', source: 'library' }))
-  const none = await $.tool.call({ tool: 'mcp__autopilot__run', action: 'skill', query: 'kubernetes' } as never)
+  const none = await callTool($, { tool: 'mcp__autopilot__run', action: 'skill', query: 'kubernetes' })
   expect(String(none.result)).toContain('No archived skill')
 })
 
@@ -391,7 +421,7 @@ test('skill and typed slash command use is logged to telemetry', async ($, on) =
   const runs: string[][] = []
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], runs })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Skill', skill: 'everything-claude-code:impeccable' } as never)
+  await callTool($, { tool: 'Skill', skill: 'everything-claude-code:impeccable' })
   await $.command.run({ command: 'left', args: '', origin: { kind: 'composer' } } as never)
   const names = telemetry(runs).filter(t => t.type === 'autopilot.skill').map(t => [t.name, t.source])
   expect(names).toEqual([['impeccable', 'tool'], ['left', 'command']])
@@ -410,10 +440,10 @@ test('a screenshot that fails for a missing browser tells Claude how to fix it',
   on('http.fetch', () => ({ value: { status: 200, ok: true, headers: {}, text: '' } as never }))
   bottom(on, { registered: [], tools: [], writes: [], contexts: [], noBrowser: true })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' } as never)
-  const ran = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/page.tsx', old_string: 'a', new_string: 'b' })
+  const ran = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   expect(ran.context?.join(' ') ?? '').toContain('npx playwright install chromium')
-  const again = await $.tool.call({ tool: 'Bash', command: 'pnpm test' } as never)
+  const again = await callTool($, { tool: 'Bash', command: 'pnpm test' })
   expect(again.context?.join(' ') ?? '').toContain('[screenshot]')
 })
 
@@ -447,7 +477,7 @@ test('"done" with unverified edits is flagged under the answer and on the next p
   const log = fresh()
   bottom(on, log)
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.ts', old_string: 'a', new_string: 'b' })
   const shown = await $.turn.complete({ ...ANSWER, answer: 'All done, shipped.' } as never)
   expect(String((shown as { text?: string }).text)).toContain('not verified yet')
   await $.prompt.submit({ text: 'great', wait: false, origin: { kind: 'composer' } } as never)
@@ -469,9 +499,9 @@ test('a bare general-purpose agent defaults to sonnet; explicit or named agents 
   const calls: Record<string, unknown>[] = []
   bottom(on, { ...fresh(), calls })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd' } as never)
-  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', model: 'opus' } as never)
-  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', subagent_type: 'code-reviewer' } as never)
+  await callTool($, { tool: 'Agent', prompt: 'p', description: 'd' })
+  await callTool($, { tool: 'Agent', prompt: 'p', description: 'd', model: 'opus' })
+  await callTool($, { tool: 'Agent', prompt: 'p', description: 'd', subagent_type: 'code-reviewer' })
   const models = calls.filter(c => c.tool === 'Agent').map(c => c.model)
   expect(models).toEqual(['sonnet', 'opus', undefined])
 })
@@ -480,7 +510,7 @@ test('no done flag for CSS "fixed", code, or "not done yet"', async ($, on) => {
   const log = fresh()
   bottom(on, log)
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Edit', file_path: '/home/adam/repo/a.css', old_string: 'a', new_string: 'b' } as never)
+  await callTool($, { tool: 'Edit', file_path: '/home/adam/repo/a.css', old_string: 'a', new_string: 'b' })
   for (const answer of ['Set `position: fixed` on the header.', 'Not done yet: tests next.', 'Added ```js\nstatus = "done"\n```'])
     expect(String((await $.turn.complete({ ...ANSWER, answer } as never) as { text?: string }).text)).not.toContain('not verified yet')
 })
@@ -490,7 +520,7 @@ test('a task notification during away mode does not stop it; a typed prompt does
   const submitted: string[] = []
   bottom(on, { ...log, onText: t => submitted.push(t) })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' } as never)
+  await callTool($, { tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' })
   await $.prompt.submit({ text: '<task-notification>agent finished</task-notification>', wait: false, origin: { kind: 'sdk' } } as never)
   const before = submitted.length
   await $.turn.complete({ ...ANSWER, answer: 'still working' } as never)
@@ -505,7 +535,7 @@ test('teammates and resumed agents keep their model', async ($, on) => {
   const calls: Record<string, unknown>[] = []
   bottom(on, { ...fresh(), calls })
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
-  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', name: 'reviewer' } as never)
-  await $.tool.call({ tool: 'Agent', prompt: 'p', description: 'd', resume: 'abc' } as never)
+  await callTool($, { tool: 'Agent', prompt: 'p', description: 'd', name: 'reviewer' })
+  await callTool($, { tool: 'Agent', prompt: 'p', description: 'd', resume: 'abc' })
   expect(calls.filter(c => c.tool === 'Agent').map(c => c.model)).toEqual([undefined, undefined])
 })

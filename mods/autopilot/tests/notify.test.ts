@@ -1,5 +1,9 @@
 import { expect, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On , ToolCallResult } from 'claude-code'
+
+// The 1500+ MCP tool union in claude-code-mcp trips TS2589 on $.tool.call; mirror register.tsx's loose call.
+const callTool = ($: { tool: { call: unknown } }, input: unknown) =>
+  ($.tool.call as (i: unknown) => Promise<ToolCallResult>)(input)
 
 const SCRIPT = '/home/adam/everything-claude-code/scripts/slack-dm.sh'
 
@@ -39,8 +43,8 @@ test('/notify sends one DM through slack-dm.sh, and at most 6 an hour', async ($
 test('away mode DMs a finished wait and the end of the run', async ($, on) => {
   const runs: string[][] = []
   bottom(on, runs)
-  await $.tool.call({ tool: 'mcp__autopilot__run', action: 'away', goal: 'ship it' } as never)
-  await $.tool.call({ tool: 'mcp__autopilot__wait', check: 'true', label: 'vercel deploy' } as never)
+  await callTool($, { tool: 'mcp__autopilot__run', action: 'away', goal: 'ship it' } as never)
+  await callTool($, { tool: 'mcp__autopilot__wait', check: 'true', label: 'vercel deploy' } as never)
   await $.turn.complete({ answer: 'AWAY-DONE shipped the footer fix', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as never)
   expect(dms(runs)).toEqual(['vercel deploy: ready', 'Away run finished in acme. Open the session in Paseo for the summary.'])
 })
@@ -48,6 +52,6 @@ test('away mode DMs a finished wait and the end of the run', async ($, on) => {
 test('a wait outside away mode sends nothing', async ($, on) => {
   const runs: string[][] = []
   bottom(on, runs)
-  await $.tool.call({ tool: 'mcp__autopilot__wait', check: 'true', label: 'vercel deploy' } as never)
+  await callTool($, { tool: 'mcp__autopilot__wait', check: 'true', label: 'vercel deploy' } as never)
   expect(dms(runs)).toEqual([])
 })

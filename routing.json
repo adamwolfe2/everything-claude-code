@@ -108,7 +108,7 @@
         "look over"
       ],
       "tool": "parallel-review workflow",
-      "why": "claude + security + codex, adversarially verified, ranked \u2014 before /cap",
+      "why": "claude + security + codex + gemini, adversarially verified, ranked \u2014 before /cap",
       "tier": "red"
     },
     {
@@ -969,6 +969,21 @@
       ],
       "tool": "cinetic skill (Remotion; remotion-best-practices for raw Remotion)",
       "why": "directed launch films rendered from code",
+      "tier": "core"
+    },
+    {
+      "id": "gemini-offload",
+      "patterns": [
+        "ask gemini",
+        "use gemini",
+        "second brain",
+        "whole codebase",
+        "audit the repo",
+        "big refactor",
+        "save claude usage"
+      ],
+      "tool": "gemini agent / gemini-lane (or Paseo Gemini Build / Gemini Research/Review)",
+      "why": "offload whole-repo audits, big refactors, parallel feature slices, or cross-family second opinions to Gemini 4 Neon (Google Antigravity quota)",
       "tier": "core"
     }
   ]

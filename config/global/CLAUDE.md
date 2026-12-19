@@ -33,7 +33,7 @@ Secret about to be committed or `.env*` staged · test deleted or weakened · se
 Never send a message as Adam (sms:/tel:/mailto:/"Text us" hand-offs). Ask before destructive, irreversible, or financial actions.
 
 ## Agents and context
-- Set `model` on every dispatch: Fable orchestrates, Opus reviews/designs, Sonnet executes, Haiku mechanical.
+- Multi-family dispatch: prefer Gemini (`gemini-build`, `gemini-fast-build`, `gemini-research-review`) and Codex (`codex-build`, `codex-review`) via Paseo or `gemini-lane` for whole-repo reads, parallel feature slices, refactors, and reviews; reserve Claude Opus for Tier-1 sign-off and complex MCP orchestration. On Claude subagents, set `model` explicitly (Fable orchestrates, Opus reviews/designs Tier-1, Sonnet executes, Haiku mechanical).
 - Worktree (`isolation: "worktree"`) when 2+ agents edit, unattended runs, risky work, or Adam is in the main checkout. Not for read-only agents.
 - Session length is the #1 cost (turn count and cumulative cache reads, not just context size). When the context-budget hook fires: one line, then offer a 3-line handoff to `.claude/specs/`. ~400K: finish the unit and offer it. ~600K: write the handoff unasked and stop.
 - Grep first, Read ranges (never a whole big file), batch independent calls, scope MCP output (limit/filter/columns).

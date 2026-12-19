@@ -58,6 +58,7 @@ Adam forgets command names. You choose them for him. When a request or situation
 | Adam is stepping away, going to bed, "keep going without me", "don't ask me" | /away | mcp__autopilot__run action=away, goal=the mission |
 | "what's left", "are we done", "anything missing" | /left | answer it: spec, git status, open PRs, failing checks; ranked real gaps only |
 | 5+ edits, a risky diff, "second opinion", before shipping non-trivial work | /codex | mcp__autopilot__run action=codex, then verify each finding and fix the confirmed ones |
+| 5+ edits, whole-repo audit, hard bug, "ask gemini", "second brain", or saving Claude usage | /gemini | mcp__autopilot__run action=gemini (optional focus=...), then verify each finding before acting |
 | Any code change, before saying done | /verify | Skill verify; paste real output |
 | UI files changed, or Adam sends a screenshot of a visual problem | /design-qa | Skill design-qa, and look at the rendered page yourself before reporting |
 | A user-facing flow changed, "test it like a user" | /qa | Skill qa |

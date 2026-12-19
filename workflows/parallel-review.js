@@ -90,11 +90,11 @@ codex-lane closes stdin, uses its own temp files and time limits, and pauses its
     key: 'gemini',
     agentType: 'general-purpose',
     schema: CODEX_FINDINGS,
-    // No --mode: headless agy reads files but auto-denies edits/commands. --mode plan returns "" when Gemini tries a command (2026-12-10).
     prompt: `Run an INDEPENDENT external review of ${scope} using Gemini 4 Neon (Antigravity CLI, Adam's Google subscription, no API key) as a second opinion.
-Run exactly this one Bash command, with <repo-root> from \`git rev-parse --show-toplevel\`, and give the Bash call a 660000 ms timeout:
-cd "<repo-root>" && agy -p "Review ${scope}. Read-only: do not edit files. For each issue output SEVERITY: file:line — issue — fix. <200 words. Focus on logic, edge-case and state bugs other reviewers miss. If clean, say so." --model gemini-4-neon-high --print-timeout 10m </dev/null
-- agy missing, non-zero exit, output mentions signing in or quota/limit, or output is empty: return status "unavailable", reason = the first line of output (or the error), findings = [].
+Run exactly this one Bash command, with <repo-root> from \`git rev-parse --show-toplevel\`:
+~/everything-claude-code/scripts/gemini-lane "<repo-root>" "Review ${scope}. Read-only: do not edit files. For each issue output SEVERITY: file:line — issue — fix. <200 words. Focus on logic, edge-case and state bugs other reviewers miss. If clean, say so."
+gemini-lane closes stdin, enforces idle/total time limits, falls back to gemini-4-carbon-high on quota errors, and pauses itself via its circuit breaker. Do not add \`timeout\`, \`&\`, pipes, or redirects, and do not call agy any other way. Give the Bash call a 660000 ms timeout.
+- Output starts with "UNAVAILABLE:", the script is missing, or the command fails: return status "unavailable", reason = that line (or the error), findings = [].
 - Otherwise: status "ok", findings parsed from the output (findings = [] only when Gemini says the code is clean).`,
   },
 ]
