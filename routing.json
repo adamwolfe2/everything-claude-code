@@ -143,6 +143,35 @@
       "tier": "red"
     },
     {
+      "id": "motionsites",
+      "patterns": [
+        "motionsites",
+        "motion sites",
+        "build a website",
+        "build a site",
+        "build me a site",
+        "build me a website",
+        "new website",
+        "website for",
+        "site for",
+        "redesign the site",
+        "redesign the website",
+        "landing page",
+        "homepage",
+        "hero section",
+        "portfolio site",
+        "creative website",
+        "animated website",
+        "landing page for",
+        "redesign the homepage",
+        "redesign the landing page",
+        "redesign the hero"
+      ],
+      "tool": "motionsites-web-builder skill FIRST, then taste + impeccable",
+      "why": "start every website from the closest real MotionSites design (ICP, brand, theme) and its code, motion and media; house rules in design-motion-stack",
+      "tier": "core"
+    },
+    {
       "id": "design",
       "patterns": [
         "looks bland",

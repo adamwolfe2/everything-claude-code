@@ -46,4 +46,7 @@ skills/synced/
 skills/transitions-dev/
 skills/transitions-polish/
 skills/transitions-ui-generation/
+
+# MotionSites: examples + media may not be redistributed; symlink to ~/.local/share/motionsites-skill (git pull there to update)
+skills/motionsites-web-builder
 skills/impeccable/scripts/data/font-index.json

@@ -34,6 +34,7 @@ cp "$KIT/gitignore" "$DEST/.gitignore"
 # ---- 3. EXCLUDE: nuke anything private that slipped in via a copied dir ----
 # personalized commands whose EXAMPLES embed the real project roster — not teachable generically
 rm -f "$DEST/commands/dashboard.md" "$DEST/commands/morning-briefing.md" 2>/dev/null || true
+rm -rf "$DEST/skills/motionsites-web-builder"   # license forbids redistributing its examples/media
 find "$DEST" -name 'MEMORY.md' -delete 2>/dev/null || true
 find "$DEST" -path '*knowledge*' -delete 2>/dev/null || true
 rm -f "$DEST/evals/harness-evals.jsonl" 2>/dev/null || true   # ships as .example instead

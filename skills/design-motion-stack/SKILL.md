@@ -5,13 +5,31 @@ description: Catalog of Adam's design, motion, 3D and video tools (skills, libra
 
 # Design + motion stack
 
-Pick by job, then load that skill or install that library. The default for design work stays `taste` (direction) plus `impeccable` (critique and polish). Install libraries per project only, never globally.
+Pick by job, then load that skill or install that library. Websites start with `motionsites-web-builder` (next section). The default for all other design work is `taste` (direction) plus `impeccable` (critique and polish). Install libraries per project only, never globally.
+
+## Websites: MotionSites first
+
+For every website, landing page, hero or portfolio, load `motionsites-web-builder` before any other design skill.
+
+1. Read its `examples/INDEX.md` (16 full designs) and match on ICP, brand, theme or product. Then check `media/` (free background videos) and `references/techniques/INDEX.md` (58 effects with code).
+2. Close match: build from that design's structure, motion and code. Partial match: take its signature effect or media. No match: say so in one line, then use only the technique recipes.
+3. `taste` adapts the pick to the brand, `impeccable` polishes, then check it in a real browser.
+
+House rules win over the example:
+- Light theme, even when the example is dark (AIMS and Aletto excepted, or when the client's own brand is dark).
+- The client's real photos, logo and copy come before shelf media. Never keep the example's brand names or text.
+- Download any shelf media you use into the project; never hotlink MotionSites URLs on a client site.
+- Do not reuse the same example for two clients in one market or for sister sites.
+- Its example and media files are for building sites only. Never commit them as a collection to a public repo.
+
+Update it with `git -C ~/.local/share/motionsites-skill pull`, and read the diff before using it.
 
 ## UI and web design (anti-AI-look)
 
 | Tool | Use for | How |
 |---|---|---|
-| taste | art direction for new pages and redesigns (default) | skill `taste` |
+| MotionSites | real finished designs, motion code and background video for websites (first stop) | skill `motionsites-web-builder` |
+| taste | art direction for new pages and redesigns; adapts the MotionSites pick | skill `taste` |
 | impeccable | critique, polish, audit; writes `DESIGN.md` | skill `impeccable` |
 | Hallmark | second-opinion anti-slop direction, `audit PATH`, `study` | skill `hallmark` (only when named) |
 | DESIGN.md | per-repo style file every design skill reads | `impeccable` creates it; keep it at the repo root next to `PRODUCT.md` |
