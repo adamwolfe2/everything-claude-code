@@ -175,6 +175,32 @@
       "tier": "core"
     },
     {
+      "id": "humanizer",
+      "patterns": [
+        "sounds like ai",
+        "sound like ai",
+        "ai slop copy",
+        "humanize",
+        "sound human",
+        "sound like me",
+        "in my voice",
+        "my writing style",
+        "write an email",
+        "write a reply",
+        "reply to this",
+        "draft an email",
+        "draft a message",
+        "write a post",
+        "write a text",
+        "rewrite this",
+        "too choppy",
+        "sounds robotic"
+      ],
+      "tool": "humanizer skill",
+      "why": "Adam's real voice + AI-tells check; saves a lesson from every edit he makes",
+      "tier": "core"
+    },
+    {
       "id": "marketing-email",
       "patterns": [
         "cold email",

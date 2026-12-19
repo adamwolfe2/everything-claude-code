@@ -1,0 +1,32 @@
+{
+ "must_fix": [
+  "It works \u2014 really well.", "It works&mdash;really well.", "It's not a tool, it's a teammate.",
+  "We don't just build websites, we build growth engines.", "You're not buying a tool. You're buying time back.",
+  "This isn't just a redesign, it is a fresh start.", "Not because it's hard. Because nobody asked.",
+  "We shipped it. The result? Faster checkouts for everyone.", "Here's what most people get wrong about cold email.",
+  "Here's the thing, nobody reads those.", "At the end of the day, it comes down to trust.",
+  "Ready to take your business to the next level?", "We utilize the data you already have.", "Say goodbye to messy spreadsheets forever.",
+  "Hey Sam, quick question about your route.", "Hi Sam! Quick question about your route.", "Quick bump on this.",
+  "I wanted to reach out because I came across your company.", "I hope this email finds you well.",
+  "Ted here! I run a vending company.", "Hey Pat, Ted here - I run a vending company.", "Hey Pat, it's Ted here from Acme.",
+  "Hi [Your Name], the site is ready.", "Hi {FirstName}, loved the site.", "See [it](https://x.com/a?utm_source=b) today.", "Look at https://x.com/a?fbclid=123 today.",
+  "**Timeline:** we start Monday", "- **Timeline:** Monday", "## Next Steps", "Please don't hesitate to reach out.",
+  "We are sorry for any inconvenience this may have caused.", "Because your team deserves better.",
+  "It is fast. It just works. You will love it. Try it out today.", "Stop guessing.\nStart growing.\nScale faster.\nWin more."
+ ],
+ "must_flag": [
+  "No setup, no contracts.", "Makes sense. Here is the plan.", "Stop guessing. Start growing.", "It syncs nightly, ensuring nothing gets lost.",
+  "Whether you're a solo founder or a big team, this helps.", "We offer comprehensive solutions for every need.",
+  "In short, this covers everything you need.", "Imagine never chasing an invoice again."
+ ],
+ "human": [
+  "Hey Pat!\n\nWhoops sorry about that, I changed the booking page this morning so let me know if it works now! Just wanted to check in on Friday too & happy to move it.\n\nThanks,\nSam",
+  "Perfect! Is noon okay for you? Running a bit behind!", "Open Monday-Friday, 1-2 people. https://x.com/a--b", "The store is open 9 \u2013 5 on Sunday.",
+  "No worries, no rush!", "It was not the battery, it was the alternator.", "He serves as treasurer for the little league board.",
+  "Can you elevate the bed a few inches", "Let's unpack the truck first.", "Not here, sorry.", "Sign here, then mail it back.",
+  "Click here, then sign in to the page", "Everyone here, please sit down.", "Hey Dr. Lee, talk soon. See you at 5 p.m. Monday.",
+  "I'd rather drive than fly, honestly.", "We're not open tomorrow, we're back on Tuesday.", "I'm not sure, but I can find out today.",
+  "Don't worry about the form, I already filled it out.", "Do you want the blue one or the green one?", "The leverage on that loan is pretty high.",
+  "It isn't ready yet, it should be done by Friday though.", "You're not late, we start at noon.", "Sounds good, see you then!", "Yes, that works for me."
+ ]
+}

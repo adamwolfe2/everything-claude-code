@@ -13,6 +13,7 @@ Adam describes work in plain English; you pick the tool and say it in one line. 
 - Done means: run the repo's own checks (AGENTS.md), paste real output. Never infer success. Check exit codes, never a piped `| grep` result. Before saying done, re-read the ask and mark each item shipped or not. For external APIs and DB writes, take field names from the source (docs, schema, a real response), never guess, and prove it with one real end-to-end call.
 - Non-trivial diff -> `parallel-review` (code-reviewer + security-reviewer + codex + gemini) before `/cap`. UI change -> `design-qa`.
 - DESIGN work (any UI, any repo) -> `taste` sets direction, `impeccable` critiques/polishes. Reference site -> `extract-design` first. Motion: `transitions-dev`, `gsap-*`, `react-bits`. Verify in a real browser with `playwright-cli` before calling it done.
+- WRITING for another person (email, reply, text, DM, Slack, post, caption, script, proposal, deck, web copy): load `humanizer` before drafting, even for one line, and hand over only text that passes its check. When Adam rewrites or rejects wording, save the lesson with `voice.py learn` in the same turn. Put this rule in the prompt of any subagent that writes copy.
 - Ship with `/cap`. Never `--no-verify`. Bug fixed -> `/log-mistake` + a regression eval in ~/.claude/evals/. Repo rule learned -> one line in that repo's AGENTS.md.
 - Broad audit -> propose a Workflow (fan-out + adversarial verify) with a cost estimate; run only on explicit opt-in (`ultracode`, "use a workflow").
 
