@@ -50,10 +50,24 @@
         "refund",
         "payment",
         "payout",
-        "billing",
-        "auth",
-        "login",
-        "permission",
+        "billing flow",
+        "billing page",
+        "auth flow",
+        "login flow",
+        "login page",
+        "bypass the login",
+        "auth issue",
+        "auth bug",
+        "auth users",
+        "session security",
+        "access control",
+        "no login",
+        "public login",
+        "team login",
+        "tier-1",
+        "tier 1",
+        "permissions model",
+        "role permission",
         "rls",
         "webhook",
         "state transition",
@@ -367,7 +381,8 @@
       "id": "overnight",
       "patterns": [
         "while i sleep",
-        "unattended",
+        "run unattended",
+        "unattended mode",
         "run it tonight",
         "keep going without me",
         "overnight"
@@ -781,7 +796,6 @@
     {
       "id": "copy-fix",
       "patterns": [
-        "sounds like ai",
         "rewrite the copy",
         "change the copy",
         "update the copy",
@@ -794,6 +808,20 @@
       ],
       "tool": "copy-editing skill (existing copy) or copywriting skill (new copy), humanizer check last",
       "why": "marketing copy edits and rewrites; the copy skills had no route",
+      "tier": "core"
+    },
+    {
+      "id": "competitors",
+      "patterns": [
+        "competitors",
+        "competitor analysis",
+        "competitive analysis",
+        "alternatives page",
+        "vs page",
+        "comparison page"
+      ],
+      "tool": "competitors skill",
+      "why": "competitor research and vs/alternatives pages",
       "tier": "core"
     },
     {
