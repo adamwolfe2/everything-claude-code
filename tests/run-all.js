@@ -24,6 +24,7 @@ const testFiles = [
   'hooks/verify-gate.test.js',
   'hooks/ui-gate.test.js',
   'hooks/slow-command-reminder.test.js',
+  'hooks/git-pre-commit.test.js',
   'rules/interaction-safety.test.js'
 ];
 
