@@ -59,7 +59,25 @@ if (branch) {
 const failedJobs = sh('launchctl list').split('\n')
   .map((l) => l.split('\t')).filter((c) => c.length === 3 && /^com\.(adamwolfe|amcollective)\./.test(c[2]) && c[1] !== '0' && c[1] !== '-')
   .map((c) => `${c[2].replace(/^com\.[a-z]+\./, '')}(${c[1]})`);
-if (failedJobs.length) add('DO', 10, `Scheduled job(s) failing: ${failedJobs.join(', ')}.`, 'say "fix failing jobs" (logs in ~/Library/Logs and ~/.claude/logs)');
+// Preflight jobs exit 1 on purpose when they find issues; report what the last run found instead.
+const PREFLIGHT_LOGS = { 'vendhub-social-preflight': path.join(HOME, 'Library', 'Logs', 'vendhub-social.log') };
+function preflightFindings(job) {
+  const lines = read(PREFLIGHT_LOGS[job]).split('\n');
+  const at = lines.map((l) => / PREFLIGHT \S+: /.test(l)).lastIndexOf(true);
+  if (at === -1) return null;
+  const issues = [];
+  for (let i = at + 1; i < lines.length && /^\S+\s+ISSUE /.test(lines[i]); i += 1) issues.push(lines[i]);
+  const review = issues.filter((l) => /is 'review', not approved/.test(l)).length;
+  return { day: (lines[at].match(/ PREFLIGHT (\S+):/) || [])[1], issues: issues.length, review };
+}
+const realFailures = failedJobs.filter((j) => {
+  const job = j.replace(/\(.*\)$/, '');
+  const f = PREFLIGHT_LOGS[job] && preflightFindings(job);
+  if (!f || !f.issues) return true;
+  if (f.review) add('DO', 10, `${job}: ${f.review} post(s) for ${f.day} still in review, not approved; they will not post.`, 'approve or reject them in VendHub Studio');
+  return f.issues > f.review; // other issues stay a real failure
+});
+if (realFailures.length) add('DO', 10, `Scheduled job(s) failing: ${realFailures.join(', ')}.`, 'say "fix failing jobs" (logs in ~/Library/Logs and ~/.claude/logs)');
 const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
 const loggedOut = (exists(path.join(CLAUDE, 'logs')) ? fs.readdirSync(path.join(CLAUDE, 'logs')) : [])
   .filter((f) => f.includes(today) && /Not logged in/.test(read(path.join(CLAUDE, 'logs', f))));
