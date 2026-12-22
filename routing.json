@@ -694,7 +694,6 @@
       "patterns": [
         "make a video",
         "promo video",
-        "animation",
         "motion graphic",
         "hyperframes",
         "explainer video"
@@ -780,13 +779,33 @@
       "tier": "core"
     },
     {
+      "id": "copy-fix",
+      "patterns": [
+        "sounds like ai",
+        "rewrite the copy",
+        "change the copy",
+        "update the copy",
+        "redo the copy",
+        "fix the copy",
+        "copy sucks",
+        "tagline",
+        "hero copy",
+        "headline copy"
+      ],
+      "tool": "copy-editing skill (existing copy) or copywriting skill (new copy), humanizer check last",
+      "why": "marketing copy edits and rewrites; the copy skills had no route",
+      "tier": "core"
+    },
+    {
       "id": "react-motion-components",
       "patterns": [
         "react bits",
         "animated component",
         "cool background",
         "text animation",
-        "animated hero"
+        "animated hero",
+        "animated background",
+        "animation"
       ],
       "tool": "react-bits skill",
       "why": "drop-in animated React components via shadcn registry",
