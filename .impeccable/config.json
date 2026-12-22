@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "tests/fixtures/ui-gate/bad/index.html"
+        ],
+        "createdAt": "2026-12-22T09:50:26.439Z",
+        "reason": "Claude: deliberate failing fixture for the ui-gate test (path is fixtures/ui-gate/bad)"
+      }
+    ]
+  }
+}
