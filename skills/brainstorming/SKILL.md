@@ -1,6 +1,6 @@
 ---
 name: brainstorming
-description: "You MUST use this before any creative work - creating features, building components, adding functionality, or modifying behavior. Explores user intent, requirements and design before implementation."
+description: "Use this when an idea is still unshaped: a new product, feature or flow where the goal, users or design are not settled yet. Explores intent, requirements and design one question at a time before implementation. Skip it for clear, bounded changes (bug fixes, config edits, small additions with an obvious shape) and just do those."
 ---
 
 # Brainstorming Ideas Into Designs
@@ -10,12 +10,12 @@ Help turn ideas into fully formed designs and specs through natural collaborativ
 Start by understanding the current project context, then ask questions one at a time to refine the idea. Once you understand what you're building, present the design and get user approval.
 
 <HARD-GATE>
-Do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it. This applies to EVERY project regardless of perceived simplicity.
+Once this skill is running, do NOT invoke any implementation skill, write any code, scaffold any project, or take any implementation action until you have presented a design and the user has approved it.
 </HARD-GATE>
 
-## Anti-Pattern: "This Is Too Simple To Need A Design"
+## When This Applies
 
-Every project goes through this process. A todo list, a single-function utility, a config change — all of them. "Simple" projects are where unexamined assumptions cause the most wasted work. The design can be short (a few sentences for truly simple projects), but you MUST present it and get approval.
+Use it for unshaped ideas, where getting the goal or design wrong would waste real work. A clear, bounded change (a bug fix, a config edit, a small addition whose shape is obvious) does not need it: do the change and state any assumption in one line. If you are unsure whether an idea is shaped, ask one question rather than running the full process.
 
 ## Checklist
 
