@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Global high-precision commit gate (Adam, 2026-06-11). bash 3.2 safe (macOS default).
+# Blocks ONLY near-zero-false-positive, universally-wrong things. Judgment-heavy
+# checks (tests/types/console.log) live in /cap preflight. A noisy gate trains
+# --no-verify and protects nothing.
+# Escape hatch: ALLOW_UNSAFE_COMMIT=1 git commit  (explicit + loud, never silent).
+RED=$'\033[31m'; YEL=$'\033[33m'; NC=$'\033[0m'
+fail=0
+say(){ printf '%s[commit-gate] %s%s\n' "$RED" "$*" "$NC" >&2; }
+warn(){ printf '%s[commit-gate] %s%s\n' "$YEL" "$*" "$NC" >&2; }
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+
+# 1) .env files (allow templates)
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    *.example|*.sample|*.template|*.dist) ;;
+    .env|.env.*|*/.env|*/.env.*) say "staged env file: $f  -> never commit secrets"; fail=1;;
+    *.env) say "staged env file: $f  -> never commit secrets"; fail=1;;
+  esac
+done <<EOF
+$staged
+EOF
+
+# 2) large files (>1MB)
+while IFS= read -r f; do
+  [ -z "$f" ] || [ ! -f "$f" ] && continue
+  sz=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+  [ -n "$sz" ] && [ "$sz" -gt 1048576 ] && { say "large file ($((sz/1024))KB): $f  -> git-lfs or .gitignore"; fail=1; }
+done <<EOF
+$staged
+EOF
+
+# Added lines only (not pre-existing code)
+added=$(git diff --cached -U0 --diff-filter=ACM | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+
+# 3) high-confidence secrets (block) — name|regex, bash3.2-safe loop
+while IFS='|' read -r name pat; do
+  [ -z "$name" ] && continue
+  if printf '%s' "$added" | grep -Eq -e "$pat"; then
+    say "possible $name in staged changes  -> remove + rotate"; fail=1
+  fi
+done <<'EOF'
+AWS access key|AKIA[0-9A-Z]{16}
+Stripe live key|sk_live_[0-9a-zA-Z]{20,}
+Stripe restricted live key|rk_live_[0-9a-zA-Z]{20,}
+OpenAI key|sk-(proj-)?[A-Za-z0-9_-]{24,}
+Anthropic key|sk-ant-[A-Za-z0-9_-]{24,}
+GitHub PAT|ghp_[0-9A-Za-z]{36}
+Google API key|AIza[0-9A-Za-z_-]{35}
+Private key block|-----BEGIN [A-Z ]*PRIVATE KEY-----
+EOF
+
+# 4) merge-conflict markers
+printf '%s' "$added" | grep -Eq '^\+(<<<<<<<|>>>>>>>|=======)' && { say "merge-conflict marker staged"; fail=1; }
+
+# 5) debugger statements
+# Scan JS/TS diffs only: a staged .md or shell file that mentions the word is not a statement.
+js_added=$(git diff --cached -U0 --diff-filter=ACM -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+printf '%s' "$js_added" | grep -Eq '^\+[^/]*\bdebugger\b' && { say "debugger statement staged"; fail=1; }
+
+# 6) generic hardcoded secret (WARN only)
+gen=$(printf '%s' "$added" | grep -Ei '(api[_-]?key|secret|token|password|passwd|private[_-]?key)["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{16,}' | grep -viE 'process\.env|import\.meta|os\.environ|getenv|<[a-z_]+>|\$\{|xxx|your[_-]|example|changeme|placeholder|dummy|sample|redacted|\*\*\*' || true)
+[ -n "$gen" ] && warn "possible hardcoded secret (review): $(printf '%s' "$gen" | head -1 | cut -c1-80)"
+
+# 7) credentials in agent specs/handoffs (block). Agents write .claude/specs notes
+# fast and commit them with the code; a prod password landed in one (2026-12-13).
+spec_added=$(git diff --cached -U0 --diff-filter=ACM -- '.claude/specs/*' '*/.claude/specs/*' | grep -E '^\+' | grep -vE '^\+\+\+' || true)
+if [ -n "$spec_added" ]; then
+  url=$(printf '%s' "$spec_added" | grep -oE '[a-zA-Z][a-zA-Z0-9+.-]*://[^/[:space:]:@]+:[^/[:space:]@]{6,}@[^/[:space:]:]+' | grep -viE '@(localhost|127\.0\.0\.1|0\.0\.0\.0|host|example)|:(password|pass|secret|postgres)@|<|\$|\{|\*\*\*' || true)
+  kv=$(printf '%s' "$spec_added" | grep -oiE '(password|passwd|pwd|secret|token|api[ _-]?key)[a-z _-]{0,15}[:=][[:space:]]*[`"'"'"']?[^[:space:]`"'"'"']{10,}' | sed -E 's/^[^:=]*[:=][[:space:]]*[`"'"'"']?//; s/[,.;:]+$//' | grep -E '[0-9]' | grep -E '[A-Za-z]' | grep -vE '^[A-Z0-9_]+$|^[$/-]|[<{(&]|^[a-z0-9]{1,10}([-/][a-z0-9]{1,10})+$|xxx|example|placeholder|redacted|changeme|your[_-]|\*\*\*|^https?://' || true)
+  [ -n "$url$kv" ] && { say "credential-looking value in a staged .claude/specs note  -> move it to the env or Keychain, rotate if real"; fail=1; }
+fi
+
+if [ "$fail" -ne 0 ]; then
+  if [ "${ALLOW_UNSAFE_COMMIT:-}" = "1" ]; then
+    warn "BYPASSED via ALLOW_UNSAFE_COMMIT=1 — committing flagged content on purpose."
+  else
+    say "commit blocked. Fix above, or override: ALLOW_UNSAFE_COMMIT=1 git commit ..."
+    exit 1
+  fi
+fi
+
+# Chain to repo husky hook if present (no clobber)
+if [ -x ".husky/pre-commit" ] && [ "$(git config --get core.hooksPath)" != ".husky/_" ]; then
+  ./.husky/pre-commit || exit $?
+fi
+exit 0
