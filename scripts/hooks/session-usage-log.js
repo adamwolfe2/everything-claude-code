@@ -14,7 +14,7 @@ process.stdin.on('end', () => {
   const tp = i.transcript_path;
   if (!tp || !fs.existsSync(tp)) process.exit(0);
 
-  let inp = 0, out = 0, cr = 0, cc = 0, turns = 0;
+  let inp = 0, out = 0, cr = 0, cc = 0, turns = 0, peak = 0;
   const tools = {};
   // One API response is split across several transcript lines that repeat its
   // usage; count each message id once (was ~2x overcount, audit 2026-10-16).
@@ -33,6 +33,8 @@ process.stdin.on('end', () => {
         out += u.output_tokens || 0;
         cr += u.cache_read_input_tokens || 0;
         cc += u.cache_creation_input_tokens || 0;
+        // Context the model saw on this turn; the max flags >600K sessions for /digest.
+        peak = Math.max(peak, (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0));
         turns++;
       }
       if (Array.isArray(m.content)) {
@@ -53,6 +55,7 @@ process.stdin.on('end', () => {
     cache_create: cc,
     cache_read: cr,
     raw_in: inp,
+    peak_context: peak,
     tool_calls: Object.values(tools).reduce((a, b) => a + b, 0),
     top_tools: Object.entries(tools).sort((a, b) => b[1] - a[1]).slice(0, 8),
   };

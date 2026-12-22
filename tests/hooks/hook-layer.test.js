@@ -81,6 +81,20 @@ t('mergeHooks: other tools\' hooks kept, harness-owned replaced', () => {
   assert.deepEqual(cmds, [wanted.PostToolUse[0].hooks[0].command, current.PostToolUse[0].hooks[0].command]);
 });
 
+console.log('\nsession-usage-log.js:');
+t('logs peak_context (largest single-turn context) and counts each message id once', () => {
+  const tp = path.join(home, 'usage.jsonl');
+  const msg = (id, input, read, create) => JSON.stringify({ message: { id, usage: { input_tokens: input, output_tokens: 10, cache_read_input_tokens: read, cache_creation_input_tokens: create } } });
+  fs.writeFileSync(tp, [msg('m1', 100, 50000, 1000), msg('m1', 100, 50000, 1000), msg('m2', 200, 610000, 5000), msg('m3', 50, 20000, 0)].join('\n'));
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const tele = path.join(home, '.claude', 'telemetry.jsonl');
+  fs.rmSync(tele, { force: true });
+  run('session-usage-log.js', { transcript_path: tp, cwd: '/x/proj', session_id: 'abcdef123' });
+  const rec = JSON.parse(fs.readFileSync(tele, 'utf8').trim().split('\n').pop());
+  assert.equal(rec.peak_context, 615200);
+  assert.equal(rec.turns, 3);
+});
+
 console.log('\ntaste-lint.js:');
 {
   const dir = repo({ 'src/a.ts': 'export const a = 1\n' });
