@@ -128,6 +128,47 @@ function scanLines(file, lines) {
   return findings
 }
 
+// A catch that logs the error but neither rethrows, exits non-zero, rejects nor returns a fallback
+// hides the failure from its caller (global hard stop: log + rethrow with a user-safe message).
+const CATCH_OPEN = /\bcatch\s*(\([^)]*\))?\s*\{/
+const LOGS = /\bconsole\.error\s*\(|\blog(ger)?\.error\s*\(/ // warn = deliberate, non-fatal
+// Surfacing: rethrow, exit or exitCode, reject, return a fallback, count it for a later
+// non-zero exit (failed++, errors.push(...)), or hand a non-zero code on (finish(1)).
+const SURFACES = /\bthrow\b|process\.exit|exitCode\s*=|\breturn\b|\breject\s*\(|\b\w*(fail|error)\w*\s*(\+\+|\+=|\.push\s*\()|\b\w+\(\s*[1-9]\d*\s*\)/i
+const MAX_CATCH_LINES = 40
+
+function catchBody(lines, start, col) {
+  let depth = 1
+  let body = ''
+  for (let i = start; i < lines.length && i < start + MAX_CATCH_LINES; i += 1) {
+    if (i > start && lines[i].line !== lines[i - 1].line + 1) return null // gap: block not fully added
+    const text = i === start ? lines[i].text.slice(col) : lines[i].text
+    for (const ch of text) {
+      if (ch === '{') depth += 1
+      if (ch === '}') depth -= 1
+      if (depth === 0) return body
+      body += ch
+    }
+    body += '\n'
+  }
+  return null // never closed within the added lines: unknown, do not guess
+}
+
+function scanCatchBlocks(file, lines) {
+  const findings = []
+  lines.forEach(({ line, text }, i) => {
+    const m = text.match(CATCH_OPEN)
+    if (!m || text.trim().startsWith('//') || text.length > 1000) return // >1000 chars: minified bundle
+    const body = catchBody(lines, i, m.index + m[0].length)
+    if (body !== null && LOGS.test(body) && !SURFACES.test(body)) {
+      findings.push({ file, line, rule: 'catch-logs-only', severity: 'high',
+        message: 'catch logs the error but never rethrows, exits non-zero or returns: the caller never sees the failure' })
+    }
+  })
+  return findings
+}
+
+if (require.main === module) {
 let buf = ''
 process.stdin.on('data', c => (buf += c))
 process.stdin.on('end', () => {
@@ -140,7 +181,7 @@ process.stdin.on('end', () => {
   const cwd = input.cwd || process.cwd()
   if (!git(cwd, ['rev-parse', '--git-dir'])) return
 
-  const all = [...addedLines(cwd, sessionStart(input))].flatMap(([file, lines]) => scanLines(file, lines))
+  const all = [...addedLines(cwd, sessionStart(input))].flatMap(([file, lines]) => [...scanLines(file, lines), ...scanCatchBlocks(file, lines)])
   if (all.length === 0) return
   const bySeverity = { critical: 0, high: 0, med: 0, low: 0 }
   for (const f of all) bySeverity[f.severity]++
@@ -164,3 +205,6 @@ process.stdin.on('end', () => {
     },
   }))
 })
+}
+
+module.exports = { scanLines, scanCatchBlocks }

@@ -107,6 +107,21 @@ console.log('\ntaste-lint.js:');
   fs.writeFileSync(path.join(shared, 'src/fresh.ts'), 'try { run() } catch (e) {}\n');
   t('files written during the session are still reported', () =>
     assert.match(ctx(run('taste-lint.js', { session_id: 's4', cwd: shared, transcript_path: transcript }).out), /src\/fresh\.ts:1/));
+  // catch-logs-only: logs the error but the caller never learns it failed.
+  const swallow = repo({ 'src/d.js': 'module.exports = 1\n' });
+  fs.appendFileSync(path.join(swallow, 'src/d.js'), [
+    'try {', '  run()', '} catch (error) {', '  console.error(`[d] ${error.message}`)', '}',
+    'try { run() } catch (error) { console.error(error); process.exitCode = 1 }',
+    'try { run() } catch (e) { failed++; console.error(e.message) }',
+    'try { run() } catch (e) { console.error(e); throw new Error("run failed") }',
+    'try { run() } catch (e) { console.warn("optional step skipped") }',
+    '',
+  ].join('\n'));
+  const swallowed = ctx(run('taste-lint.js', { session_id: 's5', cwd: swallow }).out);
+  t('reports a catch that only logs', () => assert.match(swallowed, /src\/d\.js:4 .*never rethrows/));
+  t('a catch that sets exitCode, counts the failure, rethrows or only warns is not reported', () =>
+    assert.equal((swallowed.match(/never rethrows/g) || []).length, 1));
+
 }
 
 console.log('\nmistake-log-nudge.js:');
