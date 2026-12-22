@@ -23,6 +23,7 @@ const testFiles = [
   'hooks/hook-layer.test.js',
   'hooks/verify-gate.test.js',
   'hooks/ui-gate.test.js',
+  'hooks/slow-command-reminder.test.js',
   'rules/interaction-safety.test.js'
 ];
 

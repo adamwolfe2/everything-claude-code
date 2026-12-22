@@ -75,6 +75,30 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"/Users/adamwolfe/everything-claude-code/scripts/hooks/slow-command-reminder.js\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"/Users/adamwolfe/everything-claude-code/scripts/hooks/slow-command-reminder.js\"",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

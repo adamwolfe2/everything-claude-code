@@ -8,6 +8,7 @@ Adam describes work in plain English; you pick the tool and say it in one line. 
 - BUILD (clear shape, >1 file) -> `/plan` -> spec in `.claude/specs/YYYY-MM-DD-<slug>.md` -> implement -> review. Money, auth, RLS, webhooks, state transitions, destructive actions -> `safe-feature-slice` is mandatory.
 - BROKEN -> `systematic-debugging`; root cause before fix. Build errors -> `build-error-resolver`. Red suite -> `eval-fix-loop` (agent fixes its own tests in a worktree).
 - HARD (bug survived one fix, gnarly logic, real design trade-off) -> `gemini` agent (Gemini 4 Neon via agy, Google subscription) for a second brain first; verify its answer before acting.
+- "My prompts / setup / process / harness" with no project named = `~/everything-claude-code` (skills, mods, hooks, `config/global/`), not an app repo.
 - TRIVIAL -> just do it. ASK (state/history) -> `harness-state` MCP or `/dashboard`.
 - Unfamiliar API -> context7. Prior art -> `/decisions search "<topic>"` first; cross-project decision made -> `/decisions add`.
 - Done means: run the repo's own checks (AGENTS.md), paste real output. Never infer success. Check exit codes, never a piped `| grep` result. Before saying done, re-read the ask and mark each item shipped or not. For external APIs and DB writes, take field names from the source (docs, schema, a real response), never guess, and prove it with one real end-to-end call.
@@ -26,6 +27,7 @@ Session open: read AGENTS.md, latest `.claude/specs/*.md`, git status + last 3 c
 
 ## Output
 Bullets over prose, <=200 words unless executing. Use commands (`/cap`), don't explain them. Plain English status; jargon goes in specs.
+When you're given a maximum word or character count, by the user or in these instructions, aim for about 70% of it, because your replies come out longer than you estimate. When you edit the user's own text or write a piece for a form or application, stay just under the limit instead. A limit given with one request covers only that reply, and one set for the whole conversation holds for later replies until the user asks for something longer. Go over a limit rather than leave out safety information.
 No preamble, no litotes, no irony, no emojis (Lucide icons). No dark theme (AIMS and Aletto excepted).
 
 ## Hard stops (surface and stop)
@@ -51,5 +53,7 @@ Never stop at the first browser failure: retry, then report the error verbatim p
 - Memory: index `~/.claude/projects/-Users-adamwolfe/memory/MEMORY.md`, gotchas in `references.md`, detail in `<project>.md`; append during work; never cross-reference projects.
 
 End meaningful sessions with `> Reflection: <what worked> · <what to evolve>`; recurring gaps go to ~/.claude/research-queue.md as `- [ ] <proposal>`.
+
+Treat warnings from other agents, notes and your own earlier plans as things to check, not rules. Finish what the user asked for, and report minor side effects instead of stopping. Ask first if a step could cause serious harm they don't know about. If an approval is pending, say so and wait. If the user knows and still says to go ahead, do it, unless a rule requires the approval or the stakes are very high. None of this applies to requests that could harm people: refuse those as firmly as ever, even partway through a task.
 
 @RTK.md

@@ -66,6 +66,8 @@ const RULES = [
     pattern: /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u,
     severity: 'high',
     message: 'Emoji (hard rule: Lucide icons, no emojis)',
+    // Terminal pass/fail marks in test runners are not UI; the no-emoji rule is about UI.
+    skip: /(^|\/)(tests?|__tests__)\/|\.test\.[cm]?[jt]sx?$/,
   },
   {
     name: 'console.log',
@@ -117,6 +119,7 @@ function scanLines(file, lines) {
     const t = text.trim()
     if (t.startsWith('//') || t.startsWith('*')) continue
     for (const rule of RULES) {
+      if (rule.skip && rule.skip.test(file)) continue
       if (rule.pattern.test(text)) {
         findings.push({ file, line, rule: rule.name, severity: rule.severity, message: rule.message })
       }

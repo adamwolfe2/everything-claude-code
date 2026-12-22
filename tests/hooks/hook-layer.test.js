@@ -66,6 +66,21 @@ t('mergeHooks: agent-nook kept, stale dropped, wanted added', () => {
   assert.equal(merged.Stop[1].agent_nook_event, 'stop');
 });
 
+t('mergeHooks: other tools\' hooks kept, harness-owned replaced', () => {
+  const current = {
+    PostToolUse: [
+      { matcher: 'Edit|Write', hooks: [{ command: "'/x/.claude/skills/impeccable/scripts/impeccable' hook" }] },
+      { matcher: 'Bash', hooks: [{ command: 'node "/Users/adamwolfe/everything-claude-code/scripts/hooks/retired.js"' }] },
+    ],
+  };
+  const wanted = { PostToolUse: [{ matcher: 'Bash', hooks: [{ command: 'node "/Users/adamwolfe/everything-claude-code/scripts/hooks/new.js"' }] }] };
+  const src = `import { mergeHooks } from ${JSON.stringify(path.join(ROOT, 'scripts', 'apply-hooks.mjs'))};
+    process.stdout.write(JSON.stringify(mergeHooks(${JSON.stringify(current)}, ${JSON.stringify(wanted)})));`;
+  const merged = JSON.parse(execFileSync('node', ['--input-type=module', '-e', src], { encoding: 'utf8' }));
+  const cmds = merged.PostToolUse.flatMap((e) => e.hooks.map((h) => h.command));
+  assert.deepEqual(cmds, [wanted.PostToolUse[0].hooks[0].command, current.PostToolUse[0].hooks[0].command]);
+});
+
 console.log('\ntaste-lint.js:');
 {
   const dir = repo({ 'src/a.ts': 'export const a = 1\n' });
