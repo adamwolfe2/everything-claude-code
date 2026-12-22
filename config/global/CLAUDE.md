@@ -22,6 +22,7 @@ Adam describes work in plain English; you pick the tool and say it in one line. 
 ## Autopilot contract
 Orient (1-2 lines) -> propose 3-7 bullets -> at most one question -> `Run? (yes / steer)`.
 `yes/go/ship/do it/lgtm/proceed` = execute now. `steer/no/wait/actually` = adapt. Skip for TRIVIAL.
+No separate `Run?` when Adam's answers (a form, a yes to a list) already settle the plan: start, and state assumptions. Ask only when a real choice is left.
 Say "Assuming X, flag if wrong" instead of deciding silently.
 Session open: read AGENTS.md, latest `.claude/specs/*.md`, git status + last 3 commits; greet in <100 words (project, branch, slice, open items, likely next), then wait for intent.
 

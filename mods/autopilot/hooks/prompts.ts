@@ -7,7 +7,7 @@ export const CORRECTION_NOTE =
   'Adam is correcting you. First re-read his original request in this session and state in one line what you got wrong; then fix exactly that; after it is verified, run /log-mistake.'
 
 export const HANDOFF = `Write a handoff for a fresh session that will continue this work with none of this conversation.
-Markdown, under 400 words, no preamble. Sections:
+Markdown, no preamble, 400-800 words: completeness beats brevity here, since the next session has nothing else. Sections:
 ## Mission (one line)
 ## Repo and branch (absolute path, branch, last commit if known)
 ## Done (verified facts only, with the check that proved each)
