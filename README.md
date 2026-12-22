@@ -66,14 +66,14 @@ Global instructions live in `config/global/CLAUDE.md` and `RTK.md`; install with
 
 ## Hooks
 
-Live in `hooks/hooks.json`. The important ones:
+Live hooks are defined in `config/hooks.json` and installed into all three accounts' `settings.json` with `node scripts/apply-hooks.mjs` (`--dry-run` first; it keeps hooks other tools wrote). The important ones:
 
-- **PreToolUse** — block `npm run dev` outside tmux, remind about tmux for long commands, block random `.md` file creation, suggest manual compaction at boundaries.
-- **PostToolUse** — auto-Prettier on JS/TS edits, run `tsc --noEmit` after `.ts/.tsx` edits, warn on `console.log`, log PR URLs.
-- **Stop** — audit modified files for `console.log` before session ends.
-- **SessionStart / SessionEnd / PreCompact** — persistent memory and "continuous learning" pattern extraction.
+- **PreToolUse**: `rtk hook claude` rewrites Bash through the token filter; `scope-check.js` warns when an edit strays outside the current spec's allowed scope.
+- **PostToolUse / PostToolUseFailure** (Bash): `slow-command-reminder.js` nudges the model to speed up commands that ran past 15s.
+- **Stop**: `taste-lint.js` reports serious issues in lines this session added (empty or log-only catch, `as any`, emoji, secrets).
+- **SessionStart / SessionEnd / PreCompact**: session card and next-move suggestions, usage log, pre-compaction notes.
 
-These get merged into `~/.claude/settings.json` (the RTK hook stays — they compose).
+More guards (secrets, weakened tests, `--no-verify`, router, context budget) run inside the autopilot mod, `mods/autopilot`. `hooks/hooks.json` is a legacy file from the upstream plugin; nothing loads it.
 
 ## MCPs
 
