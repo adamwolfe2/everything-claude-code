@@ -42,8 +42,10 @@ const isDoneText = (text: string) => {
   const prose = text.replace(CODE, ' ')
   return DONE_CLAIM.test(prose) && !NOT_DONE.test(prose)
 }
-// Task notifications, reminders and command echoes arrive as prompts; they are not Adam typing.
-const NOT_TYPED = /^\s*<(task-notification|system-reminder|command-|local-command|bash-|cross-session)/
+// Task notifications, reminders, command echoes and agent/orchestrator relays arrive as prompts;
+// they are not Adam typing. Anchored prefixes only: Adam pasting JSON is still a typed prompt.
+const NOT_TYPED =
+  /^\s*(<(task-notification|system-reminder|command-|local-command|bash-|cross-session)|agent [0-9a-f]{8}-[0-9a-f-]{27}\b|orchestrator( steer)?\b|chief-of-staff here\b|reply ok\s*\{"session_id")/i
 const SOFT_CTX = 400_000
 const HARD_CTX = 600_000
 // 12-13 digest: worst week session 286M, 5 sessions >100M. Old 300M/600M never fired.

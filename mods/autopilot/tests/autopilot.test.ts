@@ -376,6 +376,17 @@ test('the router matches whole words, notes the top route once, and logs each ro
   await $.prompt.submit({ text: `fix the ui ${'x'.repeat(2000)}`, wait: false, origin: { kind: 'composer' } } as never)
   await $.prompt.submit({ text: 'the ui', wait: false, origin: { kind: 'plugin' } } as never)
   expect(routed()).toHaveLength(2)
+
+  // Agent and orchestrator relays arrive as sdk prompts but are not Adam typing: never routed.
+  for (const relay of [
+    'Agent 0b6f9c2e-1a2b-4c3d-8e9f-0123456789ab (worker) finished: tweak the ui',
+    'Orchestrator steer: the ui next',
+    'Chief-of-staff here. ui status',
+    'reply ok\n{"session_id":"abc","text":"ui"}',
+  ]) await $.prompt.submit({ text: relay, wait: false, origin: { kind: 'sdk' } } as never)
+  expect(routed()).toHaveLength(2)
+  await $.prompt.submit({ text: '{"note": "pasted json about the ui"}', wait: false, origin: { kind: 'sdk' } } as never)
+  expect(routed()).toHaveLength(3)
 })
 
 const LIB = '/home/adam/everything-claude-code/archive'
@@ -522,6 +533,7 @@ test('a task notification during away mode does not stop it; a typed prompt does
   await $.session.start({ cwd: '/home/adam/repo', source: 'startup' } as never)
   await callTool($, { tool: 'mcp__autopilot__run', action: 'away', goal: 'finish auth' })
   await $.prompt.submit({ text: '<task-notification>agent finished</task-notification>', wait: false, origin: { kind: 'sdk' } } as never)
+  await $.prompt.submit({ text: 'Orchestrator steer: keep going on auth', wait: false, origin: { kind: 'sdk' } } as never)
   const before = submitted.length
   await $.turn.complete({ ...ANSWER, answer: 'still working' } as never)
   expect(submitted.length).toBe(before + 1)
